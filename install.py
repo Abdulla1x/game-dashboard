@@ -148,6 +148,35 @@ def find_browser(cfg):
     return None, "default"
 
 
+def window_args(cfg, url, root_win):
+    """Browser flags for the dashboard window.
+
+    A browser that is already running takes only the URL from a second command line and
+    ignores the size flags, so --start-maximized did nothing on any PC with Chrome open.
+    A profile of its own makes the dashboard a separate browser process, which does
+    honour them every time.
+    """
+    size = str(cfg.get("window_size") or "").strip()
+    profile = winpath.join(root_win, "data", "browser-profile")
+    return " ".join([
+        f"--app={url}",
+        f"--window-size={size}" if size else "--start-maximized",
+        f'--user-data-dir="{profile}"',
+        "--no-first-run", "--no-default-browser-check",
+    ])
+
+
+def pinned_shortcut(cfg):
+    """The taskbar's own copy of the shortcut. Pinning copies the .lnk, so rewriting the
+    Start Menu one leaves an existing pin opening the window the old way."""
+    if winpath.ON_WINDOWS:
+        base = os.path.expandvars("%APPDATA%")
+    else:
+        base = f"C:\\Users\\{config.windows_user(cfg)}\\AppData\\Roaming"
+    return winpath.join(base, "Microsoft", "Internet Explorer", "Quick Launch",
+                        "User Pinned", "TaskBar", f"{APP_NAME}.lnk")
+
+
 def pythonw_path():
     """pythonw.exe next to the running interpreter, else whatever `py` resolves to."""
     if winpath.ON_WINDOWS:
@@ -205,10 +234,15 @@ def main():
     browser, mode = find_browser(cfg)
     app_lnk = winpath.join(programs, f"{APP_NAME}.lnk")
     if mode == "app":
-        args = f'--app={url} --window-size={cfg.get("window_size", "1400,900")}'
+        args = window_args(cfg, url, root_win)
         ok = create_shortcut(app_lnk, target=browser, arguments=args,
                              workdir=root_win, icon=icon_win, description=APP_NAME)
         print(f"  {'ok ' if ok else '!! '}{APP_NAME}.lnk -> {winpath.basename(browser)} --app")
+        pinned = pinned_shortcut(cfg)
+        if winpath.exists(pinned):
+            ok = create_shortcut(pinned, target=browser, arguments=args,
+                                 workdir=root_win, icon=icon_win, description=APP_NAME)
+            print(f"  {'ok ' if ok else '!! '}updated the copy pinned to the taskbar")
     else:
         ok = create_shortcut(app_lnk, target=url, workdir=root_win,
                              icon=icon_win, description=APP_NAME)
