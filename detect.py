@@ -125,6 +125,40 @@ def _count_games(root, ignore, deadline):
     return hits, sampled
 
 
+def _collection_size(path, ignore):
+    """How many games a folder of several holds, or 0 when it is not one: nothing to run
+    at the top, mostly games underneath."""
+    entries = winpath.listdir(path)
+    if any(e.lower().endswith(".exe") and not exefind.is_rejected(e[:-4]) for e in entries):
+        return 0
+    kids = [e for e in entries if e.lower() not in ignore and not e.startswith("$")
+            and winpath.isdir(winpath.join(path, e))]
+    if not 2 <= len(kids) <= SAMPLE_LIMIT:
+        return 0
+    hits = sum(exefind.quick_probe(winpath.join(path, k)) for k in kids)
+    return hits if hits >= 2 and hits * 2 >= len(kids) else 0
+
+
+def _collections(roots, ignore, seen, configured, deadline):
+    """Folders of games nested inside a scan root, which would otherwise be scanned as
+    one game. Only ever offered: a trilogy in one folder has exactly the same shape."""
+    out = []
+    for root in roots:
+        for name in winpath.listdir(root):
+            path = winpath.join(root, name)
+            key = path.lower().rstrip("\\/")
+            if key in seen or name.lower() in ignore or name.startswith("$"):
+                continue
+            if time.monotonic() > deadline:
+                return out
+            hits = _collection_size(path, ignore) if winpath.isdir(path) else 0
+            if hits:
+                seen.add(key)
+                out.append({"path": path, "source": "collection", "game_count": hits,
+                            "sampled": False, "already_configured": key in configured})
+    return out
+
+
 def candidates(cfg, libraries, deadline):
     """Directories worth offering as scan roots, best first."""
     ignore = {n.lower() for n in cfg.get("ignore_dirs", [])}
@@ -171,6 +205,8 @@ def candidates(cfg, libraries, deadline):
             "already_configured": key in configured,
         })
 
+    out.extend(_collections([c["path"] for c in out if c["source"] != "steam"],
+                            ignore, seen, configured, deadline))
     out.sort(key=lambda c: (-c["game_count"], c["path"]))
     return out
 

@@ -65,7 +65,7 @@ function signature(games) {
   let out = "";
   for (const g of games) {
     out += `${g.id}\u0001${g.name}\u0001${g.source}\u0001${g.running ? 1 : 0}` +
-           `\u0001${g.hidden ? 1 : 0}` +
+           `\u0001${g.hidden ? 1 : 0}\u0001${g.missing ? 1 : 0}` +
            `\u0001${g.installed === false ? 0 : 1}\u0001${g.playtime_seconds || 0}` +
            `\u0001${g.last_played || 0}\u0001${g.size_bytes || 0}` +
            `\u0001${g.art_version || 0}\u0001${g.art_kind || ""}` +
@@ -270,7 +270,7 @@ function updateCard(el, game) {
   if (el._img.getAttribute("src") !== src) el._img.setAttribute("src", src);
   el._img.classList.toggle("is-icon", game.art_kind === "icon");
 
-  const badge = game.running ? "Running"
+  const badge = game.running ? "Running" : game.missing ? "Missing"
     : (installed ? (SOURCE_LABEL[game.source] || game.source) : "Not installed");
   if (el._badge.textContent !== badge) el._badge.textContent = badge;
 
@@ -524,7 +524,9 @@ function artDialog(game) {
 }
 
 async function exeDialog(game) {
-  let chosen = game.exe_path || null;
+  // What Launch runs, which is not exe_path when a game starts through a launcher.
+  const spec = game.launch || {};
+  let chosen = (/^exe/.test(spec.kind || "") && spec.value) || game.exe_path || null;
   let manual;
 
   let data;

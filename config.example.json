@@ -3,7 +3,7 @@
 
   "port": 8777,
   "browser": "chrome",
-  "window_size": "1400,900",
+  "window_size": "",
   "playtime_poll_seconds": 15,
 
   "_scan_roots": "Folders whose immediate children are games, e.g. a folder holding one subfolder per game. Detected automatically; listed here if you prefer to set them yourself.",

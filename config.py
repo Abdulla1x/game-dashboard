@@ -21,7 +21,8 @@ DEFAULTS = {
     "port": 8777,
     # "chrome" | "edge" | "default" — see the Taskbar section of the plan.
     "browser": "chrome",
-    "window_size": "1400,900",
+    # "W,H" for a fixed-size window. Empty opens maximised, on whatever screen it lands.
+    "window_size": "",
     "playtime_poll_seconds": 15,
     # Directories whose immediate children are candidate game folders. Empty by
     # default: `detect.py` proposes real ones from this machine on first run, and the

@@ -7,6 +7,9 @@ import winpath
 
 _NO_WINDOW = 0x08000000
 
+_ELEVATION_REQUIRED = 740   # CreateProcess: this program has to run as administrator
+_CANCELLED = 1223           # ShellExecute: the user said no to the prompt
+
 
 class LaunchError(Exception):
     pass
@@ -49,13 +52,48 @@ def _open_url(url):
 
 
 def _spawn(argv, cwd):
-    subprocess.Popen(
-        argv,
-        cwd=cwd,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        creationflags=_NO_WINDOW if winpath.ON_WINDOWS else 0,
-    )
+    try:
+        subprocess.Popen(
+            argv,
+            cwd=cwd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=_NO_WINDOW if winpath.ON_WINDOWS else 0,
+        )
+    except OSError as exc:
+        # CreateProcess cannot ask for permission, it can only refuse. The shell can, so
+        # a game marked "Run as administrator" goes the way a double-click would and
+        # Windows shows its usual prompt. This never elevates anything on its own.
+        if getattr(exc, "winerror", None) != _ELEVATION_REQUIRED:
+            raise
+        code = _shell_execute(argv[0], subprocess.list2cmdline(argv[1:]), cwd)
+        if code == _CANCELLED:
+            raise LaunchError("needs administrator permission, and the Windows prompt "
+                              "was declined")
+        if code:
+            raise LaunchError(f"Windows could not start it (error {code})")
+
+
+def _shell_execute(path, params, cwd):
+    """Open a program through the Windows shell. Returns 0, or a Windows error code."""
+    import ctypes
+    from ctypes import wintypes
+
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+    shell32.ShellExecuteW.argtypes = [
+        wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR,
+        wintypes.LPCWSTR, ctypes.c_int]
+    shell32.ShellExecuteW.restype = ctypes.c_void_p
+    user32 = ctypes.WinDLL("user32")
+    user32.GetForegroundWindow.restype = wintypes.HWND
+
+    # The server has no window, and a prompt raised by a background process can open as a
+    # flashing taskbar button. Naming the window the click came from asks for it in front.
+    result = shell32.ShellExecuteW(user32.GetForegroundWindow(), None, path,
+                                   params or None, cwd, 1)
+    if (result or 0) > 32:   # documented success test; the value is not a real handle
+        return 0
+    return ctypes.get_last_error() or result or 1
 
 
 def reveal(game):

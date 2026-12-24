@@ -73,6 +73,13 @@ def find_game(game_id):
     return None
 
 
+def _history(stats, game):
+    """(seconds, last played) for a game, including any folders it used to live in."""
+    entries = [stats.get(i) or {} for i in [game["id"]] + (game.get("previous_ids") or [])]
+    return (sum(e.get("total_seconds", 0) for e in entries),
+            max((e.get("last_played") or 0 for e in entries), default=0) or None)
+
+
 def games_payload():
     tracker = STATE["tracker"]
     active = tracker.active_ids() if tracker else set()
@@ -80,9 +87,7 @@ def games_payload():
 
     out = []
     for game in STATE["library"].get("games", []):
-        entry = stats.get(game["id"]) or {}
-        tracked_total = entry.get("total_seconds", 0)
-        tracked_last = entry.get("last_played")
+        tracked_total, tracked_last = _history(stats, game)
         art_kind, art_version = art.cache_state(game)
         out.append({
             **game,

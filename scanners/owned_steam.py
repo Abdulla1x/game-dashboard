@@ -104,6 +104,39 @@ def _from_api(cfg):
     return out
 
 
+# -- store lookup --------------------------------------------------------
+
+
+def _store_entry(appid):
+    """{type, name} for an appid, {} when the store has no such app, None on failure.
+
+    The store rate-limits, and a throttled request says nothing about the app, so a
+    failure has to stay distinguishable from "not found": only the latter is cacheable.
+    """
+    data = _fetch_json(_APPDETAILS.format(appid=appid), timeout=15)
+    if data is None:
+        return None
+    entry = data.get(str(appid)) or {}
+    body = entry.get("data") or {}
+    if entry.get("success") and body.get("name"):
+        return {"type": body.get("type"), "name": body.get("name")}
+    return {}
+
+
+def store_name(appid):
+    """The store's title for an appid, or None. Cached beside the type verdicts."""
+    appid = str(appid)
+    known = config.read_json(_TYPES_JSON, {})
+    record = known.get(appid)
+    if record is None:
+        record = _store_entry(appid)
+        if record is None:
+            return None
+        known[appid] = record
+        config.write_json(_TYPES_JSON, known)
+    return record.get("name") or None
+
+
 # -- route 2: Steam's local art cache ------------------------------------
 
 
@@ -131,16 +164,10 @@ def _from_cache(cfg, budget=150):
         if record is None:
             if looked_up >= budget:
                 continue  # finish on the next scan rather than hammering the store
-            data = _fetch_json(_APPDETAILS.format(appid=appid), timeout=15)
+            record = _store_entry(appid)
             looked_up += 1
-            if data is None:
-                # The store rate-limits, and a throttled request says nothing about the
-                # app. Caching that as "not a game" would hide it permanently.
-                continue
-            entry = data.get(str(appid)) or {}
-            body = entry.get("data") or {}
-            record = ({"type": body.get("type"), "name": body.get("name")}
-                      if entry.get("success") and body.get("name") else {})
+            if record is None:
+                continue  # caching a throttled request would hide the app permanently
             known[appid] = record
             time.sleep(0.3)  # stay under the store's rate limit
             if looked_up % 25 == 0:

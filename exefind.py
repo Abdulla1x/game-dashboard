@@ -42,7 +42,7 @@ _SKIP_PATTERNS = [
 _SKIP_RE = [re.compile(p) for p in _SKIP_PATTERNS]
 
 # Weak-but-not-disqualifying names: used only if nothing better exists.
-_WEAK = {"launcher", "start", "play", "game", "run", "loader"}
+GENERIC_NAMES = {"launcher", "start", "play", "game", "run", "loader"}
 
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
 
@@ -51,7 +51,7 @@ def _norm(text):
     return _NON_ALNUM.sub("", (text or "").lower())
 
 
-def _is_rejected(stem):
+def is_rejected(stem):
     low = stem.lower()
     return any(rx.search(low) for rx in _SKIP_RE)
 
@@ -124,7 +124,7 @@ def quick_probe(dir_win, max_depth=PROBE_DEPTH, entry_cap=PROBE_ENTRY_CAP):
                 seen += 1
                 if seen > entry_cap:
                     return False
-                if fname.lower().endswith(".exe") and not _is_rejected(fname[:-4]):
+                if fname.lower().endswith(".exe") and not is_rejected(fname[:-4]):
                     return True
     except OSError:
         return False
@@ -149,7 +149,7 @@ def _scan(dir_win, game_name, max_depth):
 
     for path, depth, fsize in _walk(dir_win, max_depth):
         stem = winpath.basename(path)[:-4]
-        if _is_rejected(stem):
+        if is_rejected(stem):
             continue
 
         norm_stem = _norm(stem)
@@ -168,7 +168,7 @@ def _scan(dir_win, game_name, max_depth):
             score += 4
         if re.search(r"(x86|win32|32)$", norm_stem):
             score -= 4
-        if norm_stem in _WEAK:
+        if norm_stem in GENERIC_NAMES:
             score -= 25                          # bare "Launcher.exe" and friends
         if fsize < 64 * 1024:
             score -= 15                          # stubs and shims
