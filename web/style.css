@@ -123,6 +123,11 @@ select:hover, .ghost:hover { background: var(--surface-2); border-color: #333b4d
 .chip.on { background: var(--accent-dim); border-color: var(--accent); color: #fff; }
 .chip .n { opacity: .65; margin-left: 5px; font-size: 12px; }
 
+.filters .divider { width: 1px; background: var(--line); margin: 2px 4px; }
+.group-pick { padding: 4px 10px; border-radius: 999px; font-size: 13px; color: var(--muted); }
+.group-pick.on { background: var(--accent-dim); border-color: var(--accent); color: #fff; }
+.group-pick option { background: var(--surface); color: var(--text); }
+
 /* ---------- grid ---------- */
 
 main { padding: 14px 22px 60px; }
@@ -381,4 +386,40 @@ main { padding: 14px 22px 60px; }
   -webkit-text-fill-color: var(--text);
   -webkit-box-shadow: 0 0 0 1000px var(--surface-2) inset;
   caret-color: var(--text);
+}
+
+/* A game with no shop behind it has nothing to say in the corner. */
+.badge:empty { display: none; }
+
+/* ---------- review page ---------- */
+
+.review-link { display: inline-block; color: var(--text); text-decoration: none; font-size: 14px; }
+.review { max-width: 1180px; margin: 0 auto; }
+.review-row {
+  display: grid;
+  grid-template-columns: 74px minmax(240px, 1fr) 130px minmax(340px, 1.3fr);
+  gap: 18px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.review-row img { width: 74px; height: 111px; object-fit: cover; border-radius: 6px; background: var(--surface); }
+.review-row input {
+  width: 100%;
+  padding: 7px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.review-row input:focus-visible, .review-row select:focus-visible,
+.review .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.review-row p { margin: 5px 0 0; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.review-row .why { color: #ffcf8a; }
+.review-row .appid { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.review-row .appid input { width: 110px; padding: 4px 8px; }
+.review-row .picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.review-row .auto { background: none; border: none; padding: 5px 4px; font-size: 12.5px; color: var(--accent); cursor: pointer; }
+@media (max-width: 900px) {
+  .review-row { grid-template-columns: 74px 1fr; }
+  .review-row > :nth-child(n+3) { grid-column: 2; }
 }
