@@ -58,15 +58,6 @@ _GAME_URL = re.compile(
 )
 
 
-# Launcher clients rather than games. Kept (they are how some games start) but flagged so
-# the UI can group them apart instead of mixing them into the library.
-_LAUNCHERS = re.compile(
-    r"^(battle\.net|epic games launcher|loading bay|riot client|curseforge|"
-    r"rockstar games launcher|ea app|origin|ubisoft connect|uplay|gog galaxy|"
-    r"steam|xbox|minecraft launcher)$",
-    re.I,
-)
-
 _STEAM_RUNGAME = re.compile(r"^steam://(?:rungameid|run)/(\d+)", re.I)
 
 
@@ -260,7 +251,6 @@ def _to_game(rec, claimed, claimed_appids):
     if not ident:
         return None
     return {
-        "is_launcher": bool(_LAUNCHERS.match(rec["name"].strip())),
         "id": f"shortcut:{ident}",
         "name": rec["name"],
         "source": SOURCE,

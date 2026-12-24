@@ -19,6 +19,7 @@ import config  # noqa: E402
 import detect  # noqa: E402
 import scan  # noqa: E402
 import server  # noqa: E402
+import storeinfo  # noqa: E402
 import winpath  # noqa: E402
 from scanners import folders, owned_steam, shortcuts, steam  # noqa: E402
 
@@ -43,6 +44,10 @@ class DriveCase(unittest.TestCase):
 
         self.patch(winpath, "native", native)
         self.patch(winpath, "windows", windows)
+        # No test may reach Steam, or leave its made-up names in the real caches.
+        self.patch(storeinfo, "fetch_json", lambda url, timeout=0: None)
+        self.patch(storeinfo, "MATCHES_JSON", os.path.join(self.tmp, "matches.json"))
+        self.patch(storeinfo, "ITEMS_JSON", os.path.join(self.tmp, "items.json"))
         self.links = []
         self.patch(shortcuts, "launch_links", lambda cfg: self.links)
         quiet = contextlib.redirect_stdout(io.StringIO())

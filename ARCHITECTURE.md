@@ -26,7 +26,7 @@ detect.py ──▶ config.json ──▶ scan.py ──▶ data/library.json �
 ```
 
 `scan.py` runs each scanner in priority order, merges the results, dedupes twice, applies
-`data/overrides.json`, and writes `library.json`. The server reads that file, serves it as
+`data/overrides.json`, adds what Steam knows about each game, and writes `library.json`. The server reads that file, serves it as
 JSON, and resolves cover art lazily per tile.
 
 Scanners are deliberately independent and best-effort: each is wrapped so a failure prints
@@ -93,14 +93,40 @@ Owned-but-not-installed records are collected *after* everything on disk has bee
 so they can only ever add. An owned record must have no `install_dir` and must carry an
 install URL; installed always outranks owned.
 
+## Names, types and groups (`scan.enrich`)
+
+Runs after `apply_overrides`, so a corrected appid is what gets looked up and nothing set by
+hand is replaced. `found_name` and `found_appid` keep what the scanner saw.
+
+- **`titles.compare` is not a similarity score.** It was once, and "Subnautica" scored a
+  perfect match with "Subnautica 2". Numbers and meaningful words must agree outright.
+  Loosen it and wrong covers come back; an icon card is always better than a wrong cover.
+- **"exact" and "likely" are different promises.** Only an exact match may rename a game.
+- **Unreachable is not "no such game".** `storeinfo.match` leaves out a name it could not
+  look up and returns appid 0 for one Steam does not have. Only the second is cached, and
+  only the second may cost a game its saved cover.
+- **Search results include soundtracks and add-ons**, so a hit counts only when `GetItems`
+  says it is a game.
+- **A match can reveal a duplicate.** A folder game has no appid until now, so
+  `drop_owned_copies` runs afterwards to remove its not-installed twin.
+- **`scan.SCHEMA`** goes up when records gain a field the UI needs. The server rescans when
+  the saved library is older.
+
 ## Cover art (`art.py`)
 
-The fallback chain is in the README. Two things are easy to break:
+The fallback chain is in the README. Some things are easy to break:
 
 - **Steam has two cache layouts** — files directly under the appid directory, and newer
   builds nesting each file in a hash-named subdirectory. Missing the second sends installed
   games to the network and then to a blurry icon.
-- **Name matching needs a length guard**, or "God of War" matches "God of War Ragnarok".
+- **Newer games have a hash in their cover address**, so it cannot be built from the appid.
+  `GetItems` supplies it; the old address pattern is only a fallback.
+- **A card or placeholder is a stand-in.** `art_sources.json` records what had been tried
+  when it was made. When that changes (a new match, Epic art, a SteamGridDB key) the real
+  cover is looked for again. Without it, saving a key changes nothing.
+- **The version in the image address covers the sources as well as the file**, because the
+  browser only asks again when the address changes. `0-` at the front means nothing was
+  saved yet, and those responses are never cached.
 
 `peicon.py` reads the largest icon out of a PE binary with `struct` and `zlib`, because
 PowerShell's `ExtractAssociatedIcon` only ever returns 32×32. It handles both icon
@@ -226,11 +252,11 @@ already stored for the same reason.
 ### `apply_overrides` only ever sets
 
 It is written for freshly built records, so it sets derived fields — `hidden`,
-`art_override`, `companions` — and never clears them. That is fine during a scan and wrong
+`art_override`, `companions` — and never clears them. `enrich` works the same way. That is fine during a scan and wrong
 on the in-place path `/api/override` uses to update the UI without rescanning: a cleared
 rule left the last value stuck on the live record until the next scan, which is why Unhide
-used to appear to do nothing. The route pops those keys before re-applying. Any new
-rule-derived field has to be popped there too.
+used to appear to do nothing. The route calls `scan.restore` before re-applying. Any new
+derived field has to be undone there too.
 
 ## Where the fiddly bits are
 
@@ -240,7 +266,6 @@ rule-derived field has to be popped there too.
   every appid is checked against the store and cached. Do not remove that filter.
 - `scanners/owned_epic.py` queries the catalog per namespace, and a library spans dozens
   of them. Results are cached, because otherwise every scan is dozens of TLS handshakes.
-- `api.steampowered.com` may be unreachable where `steamcommunity.com` is not; the
-  community search route needs no key.
+- SteamGridDB's API lives on `www.steamgriddb.com`. There is no `api.` host.
 - SteamGridDB disables itself for the rest of the run after its first failure, by design.
   Saving a new key clears that latch — otherwise a corrected key appears to do nothing.

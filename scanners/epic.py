@@ -3,7 +3,9 @@
 import json
 import os
 
+import config
 import winpath
+from scanners import owned_epic
 
 SOURCE = "epic"
 
@@ -14,6 +16,8 @@ def scan(cfg):
     if not os.path.isdir(native):
         return []
 
+    # Filled by the owned-library scan; without it these games just carry no art_url.
+    catalog = config.read_json(owned_epic.CATALOG_JSON, {})
     games = []
     for fname in sorted(os.listdir(native)):
         if not fname.lower().endswith(".item"):
@@ -37,6 +41,7 @@ def scan(cfg):
             continue
 
         exe_path = winpath.join(install, launch_exe) if launch_exe else None
+        item = catalog.get(data.get("CatalogItemId")) if isinstance(catalog, dict) else None
 
         games.append({
             "id": f"epic:{app_name}",
@@ -55,5 +60,6 @@ def scan(cfg):
             "size_bytes": 0,
             "last_played": None,
             "steam_appid": None,
+            "art_url": owned_epic._tall_image(item) if isinstance(item, dict) else None,
         })
     return games
