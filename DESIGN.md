@@ -1,0 +1,267 @@
+# Design rules
+
+How the dashboard looks, moves, sounds and is controlled. The values come from a tested
+prototype, so treat them as decisions, not suggestions. If you change one, change it here too.
+
+Sizes are in layout pixels unless a line says otherwise. The layout is drawn at a fixed width
+and scaled to the window, see [Sizes](#sizes).
+
+## The idea
+
+One screen. A few large blocks at the top (the game to continue, recent games, All games,
+Favourites, Pick for me), then one shelf per group. Finding a game matters more than showing
+every game, so the page stays calm with 60 games and with 300.
+
+- Dark background, large type, real game art. The art brings the colour.
+- Everything can be reached with a mouse, a keyboard or a controller.
+- The same background everywhere. It does not follow the selected game.
+- Group tiles show a wide scene from a game in that group, never covers.
+- No list of tabs on the left, and no bar of settings across the top.
+
+## Colour
+
+| Use | Value |
+|---|---|
+| Page behind everything | `#101010` |
+| Text | `#ffffff` |
+| Quiet text (counts, captions) | `#c4c4c4` |
+| Bottom bar text | `#d3d3d6` |
+| Tile with no picture yet | `#1d1d1d`, or the cover's average colour |
+| Side menus and the on-screen keyboard | `#1b1b1b` over a `#000a` shade |
+| Lines | `#8a8a8a` |
+| Main action (Play), typing cursor, ticks | `#ffd400`, with `#111` text on it |
+| Favourite heart | `oklch(.5 .19 18)`, white heart |
+
+Buttons and rows are white at low strength over the background: `#ffffff14` rows, `#ffffff17`
+keys and shelf arrows, `#ffffff1c` filter buttons, `#ffffff1f` page buttons and key hints.
+
+**Background.** Two soft glows on near-black, with grain (a small tiled image) at 3.5% on top:
+
+```css
+radial-gradient(70% 90% at 14% -10%, #26304a, #0000),
+radial-gradient(60% 80% at 100% 0, #2b2140, #0000),
+#0b0c10
+```
+
+**Groups.** Each group has a hue and a strength (`--h`, `--k`), and every colour for it is made
+from those two.
+
+| Group | Hue | Strength |
+|---|---|---|
+| All games | 262 | .018 |
+| Favourites | 12 | .15 |
+| Story | 28 | .13 |
+| Competitive | 48 | .12 |
+| Multiplayer | 345 | .14 |
+| Friendslop | 300 | .15 |
+| Racing & driving | 256 | .13 |
+| Chill & building | 190 | .08 |
+| Survival | 148 | .1 |
+| Souls games | 270 | .025 |
+| Rhythm & aim | 72 | .1 |
+
+Groups people make take the next pair from: 240 .09, 40 .1, 15 .09, 125 .09, 305 .11, 355 .11,
+200 .08, 80 .09.
+
+- Tile: `linear-gradient(115deg, oklch(.43 k h), oklch(.27 k*.72 h))`, with the scene on the
+  right 82% melting into `oklch(.36 k h)` on the left, where the text sits.
+- Small icon on a tile: `oklch(.9 k*.5 h)`. Beside a heading: `oklch(.8 k*.95 h)`.
+- Pick for me is neutral: `#4a4d55` to `#24262b`.
+
+**A game's own colour** is the strongest hue in its cover. It is used twice:
+- Game page panel: `oklch(.225 c h)`. Between hue 40 and 128 the strength is capped at .028,
+  because dark yellow looks like mud.
+- Glow under the outline: `oklch(.6 c h / .5)`, strength `min(.17, c * 2.2)`, or .02 for covers
+  that are nearly grey.
+
+**Contrast.** All text is at least 4.5:1 against the brightest pixel behind it. Outside the
+tiles, the lowest measured in the prototype is 7.5:1.
+
+## Type
+
+Archivo, a variable font served from this PC. Weights 400 to 800, widths 75% to 125%. Fallback:
+Segoe UI. Headings use weight 800, width 112%, letter spacing -.02em. Numbers in counts are
+tabular.
+
+| Text | Desk | Couch |
+|---|---|---|
+| Starting a game | 96 | 72 |
+| Game page title, when there is no logo | 88 | 64 |
+| Screen title | 72 | 64 |
+| Continue playing title, when there is no logo | 64 | 52 |
+| Side menu title | 44 | 44 |
+| Shelf heading | 42 | 38 |
+| Block title (All games, Favourites, Pick for me) | 42 | 34 |
+| Group board tile | 40 | 36 |
+| Play button | 36 | 28 |
+| Group tile title | 36 | 34 |
+| Settings section heading | 34 | 32 |
+| Game page facts | 32 | 29 |
+| Settings and menu rows | 30 | 30 |
+| Base text, caption on a shelf | 28 | 28 |
+| Second line on a tile | 27 | 26 to 27 |
+| Name under a cover in a grid | 26 | 26 |
+| Bottom bar | 23 | 26 |
+| Key hints | 21 | 26 |
+
+Nothing is smaller than 21 on the desk or 26 on the couch, measured in real pixels at 2560 and
+1920 wide. Use a game's logo as its title where there is one that reads well on dark, and text
+otherwise. Titles may wrap; names under covers are cut with an ellipsis.
+
+## Sizes
+
+The window is scaled to fit the layout: `min(width / W, height / minH)`.
+
+| | Desk | Couch |
+|---|---|---|
+| Layout width / least height | 2560 / 1200 | 1920 / 960 |
+| Content width (margin left and right) | 2368 (96) | 1728 (96) |
+| Space above the first block | 48 | 54 |
+| Bottom bar | 92 | 118, of which 54 is kept empty for TV edges |
+| Continue playing tile | 1180 x 520 to 650, by window height | 800 x 450 |
+| Gap between blocks | 24 | 24 |
+| Cover on a shelf, and gap | 240 x 360, 30 | 212 x 318, 28 |
+| "Open group" tile at the end of a shelf | 300 | 260 |
+| Heading room / space after a shelf | 74 / 84 | 64 / 84 |
+| Covers per row in a grid | 9 | 7 |
+| Cover in a grid | 225 x 337, one every 253 | 208 x 312, one every 234 |
+| Space below a grid row, for names | 91 | 92 |
+| Group board | 5 per row | 4 per row |
+| Group board tile height | 132 to 236, by window height | the same |
+| Filter button height | 76 | 76 |
+| Settings or menu row | 84 | 80 |
+| Side menu width | 900 | 820 |
+| Game page panel width | 1120 | 900 |
+| On-screen key | 84 | 76 |
+
+A shelf holds the 20 most recent games of a group, then the "Open group" tile.
+
+**Which one is used.** Automatic picks couch on screens up to 1920 real pixels wide and from 3840
+up, and desk between them. A 4K monitor cannot be told from a 4K TV, so a choice made in Settings
+is remembered for that screen size, rounded to 20 pixels because display scaling can shift it.
+
+**Picture sizes**, enough for a 4K TV, where one couch pixel is two real ones:
+
+| Picture | Drawn at most (4K) | Prepare |
+|---|---|---|
+| Cover | 443 x 665, selected | 480 x 720 |
+| Scene on a group tile | 680 x 472, or 520 x 636 on "Open group" | 1152 x 648 |
+| Logo | About 1100 wide, more for very long ones | Up to 1280 wide, trimmed |
+| Wide art | 1600 x 900 tile, 2040 x 2160 page | The largest there is, 3840 x 1240 on Steam |
+
+## Corners, depth and edges
+
+- Corners: 14 on the desk, 12 on the couch. Panels 1.4 times that, small controls .6 to .7.
+  The outline has 25 and 23, so it runs parallel to the tile.
+- Tiles have a soft shadow `0 10px 24px -4px #0009` and a hairline inside,
+  `inset 0 0 0 1.5px #ffffff14`, which keeps dark covers visible on the dark page.
+- Scrolling content fades out over the last 30 pixels above the bottom bar.
+
+## The selected tile
+
+There is always exactly one, for every input.
+
+- White outline, 5 wide, 13 away from the tile, with the game's glow
+  `0 12px 44px -4px` and a shadow `0 10px 26px #0008`.
+- A cover grows to 1.045. Other tiles do not.
+- On a shelf, the name and hours appear below the selected cover only.
+- **Favourite heart:** bottom right, 36 square, following the tile's corner. Not top right, where
+  most covers have their title. An empty heart appears when the mouse points at a game. Its press
+  area is 8 larger than it looks on the two inner sides.
+
+## Motion
+
+Moving between games must feel instant. Larger movement is only for opening a game, starting it
+and Pick for me.
+
+| Moment | What happens |
+|---|---|
+| One move | Outline, row and page slide for 110 ms, `cubic-bezier(.23,1,.32,1)` |
+| Holding a direction | First repeat after 300 ms, then a step every 85 ms, each sliding 95 ms, linear |
+| Moving to a tile of another size | The outline jumps, it never stretches |
+| A jump further than one screen | Lands at once |
+| Open All games, a group or the board | At once, no fade |
+| Open a game | 260 ms. The cover grows into the art while the panel slides in from the left |
+| Back from a game | 170 ms from wherever it had got to, 120 ms for fades |
+| Side menu | 150 ms, slides in 60 |
+| Start a game | Art widens over 400 ms, `cubic-bezier(.32,.72,0,1)`, text follows after 140 ms |
+| Pick for me | Covers run past for 820 ms, `cubic-bezier(.16,.84,.3,1)`, and slow down on the choice |
+| Message at the bottom | 160 ms in and out, stays 2.2 s |
+| Pressing with the mouse | The tile gives to .97, the large one to .985, over 120 ms |
+
+- Only position, scale, opacity and clipping are animated.
+- Any press ends a larger moment early, and Back can interrupt opening half-way.
+- Nothing queues up. When a direction is released, nothing moves after it.
+- With "reduce motion" on in Windows: no sliding, no shuffle, and short fades instead.
+
+## Sound
+
+Made in code from one chord (D major), short and quiet. On at 50% by default, with a volume
+control and an off switch. Sound is never the only signal, and nothing plays before the first
+press. **Moving is silent.**
+
+| Sound | Made of |
+|---|---|
+| Open | Soft tap, A4 (440 Hz), then D5 (587.3) 45 ms later |
+| Back | D5, then A4 45 ms later, duller |
+| Add to favourites | F#5 (740), then A5 (880) with a quiet octave above it |
+| Remove | D5 sliding down to A4 |
+| Start a game | Low D3 (146.8) with D4, A4, D5, F#5 rising 85 ms apart, then a faint D6 |
+| Pick for me, passing | Light tap with a short tone at 520 Hz |
+| Pick for me, chosen | D5, F#5, A5, 30 ms apart |
+
+Volume follows `(percent / 100) ^ 1.6 * 2`, so the lower half of the control stays useful. A
+compressor keeps overlapping sounds even. Skipping Pick for me also silences what it had planned.
+
+## Controls
+
+| Action | Keyboard | Xbox | PlayStation |
+|---|---|---|---|
+| Move | Arrow keys | D-pad or left stick | D-pad or left stick |
+| Open, choose | Enter | A | Cross |
+| Back | Backspace or Escape | B | Circle |
+| Favourite | Space | X | Square |
+| Search | Just type | Y | Triangle |
+| Next or previous group or letter | PgDn, PgUp | RB, LB | R1, L1 |
+| Group board | Tab | LT | L2 |
+| All games | Shift+Tab or End | RT | R2 |
+| Pick for me | Home | View | Create |
+| Settings | F2 | Menu | Options |
+
+- **Mouse:** pointing selects, a click opens, the wheel scrolls, the side button goes back.
+- **Up and down keep the column.** Going back returns to the same game in the same place.
+- **While typing** on the on-screen keyboard, X or Square deletes and Y or Triangle is a space.
+- **Key hints** follow whatever was used last. A controller that is not recognised gets a drawing of
+  its four buttons with the right one marked. Settings can fix the hints to one kind, because
+  Steam can present a PlayStation controller as an Xbox one.
+- The pointer is hidden while a controller or the keyboard is used.
+- **Left stick:** starts at .55, lets go at .4, one direction at a time, and keeps the current one
+  through small wobbles. **Triggers:** press at .5, let go at .4.
+- Only one controller is listened to, the one touched last, because Steam can add a copy of it.
+- Losing the controller or the window stops all movement at once.
+
+**Search order:** names that start with the text, then the first letters of its words, then any word that
+starts with it, then names containing it. Accents and punctuation are ignored.
+
+## Words
+
+Short and plain, in sentence case. A button says what happens ("Add games", "Edit group").
+Deleting asks once more on the same button and says what stays. An empty result says what to try
+next.
+
+## Speed
+
+Measured with 300 games, in real Chrome on Windows, on the slowest 5% of presses.
+
+| What | Limit |
+|---|---|
+| One move | 8 ms |
+| Opening All games, or going back | 16 ms |
+| Movement after a direction is released | None |
+
+What makes it possible, and has to stay:
+
+- Positions are plain numbers worked out once. A move is arithmetic, not a question to the page.
+- Only tiles near the screen exist. The rest are made when they come close and removed later.
+- Laying out again keeps every tile that did not change, so pictures never blink.
+- Home, All games and the group board are kept when hidden. Going back shows them again.
