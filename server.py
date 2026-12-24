@@ -30,6 +30,7 @@ import groups
 import launch as launcher
 import playtime
 import scan
+import steamhours
 import winpath
 from scanners import shortcuts as shortcut_scanner
 
@@ -77,33 +78,40 @@ def find_game(game_id):
     return None
 
 
-def _history(stats, game):
+def _history(stats, game, steam):
     """(seconds, last played) for a game, including any folders it used to live in."""
     entries = [stats.get(i) or {} for i in [game["id"]] + (game.get("previous_ids") or [])]
-    return (sum(e.get("total_seconds", 0) for e in entries),
-            max((e.get("last_played") or 0 for e in entries), default=0) or None)
+    seconds = sum(e.get("total_seconds", 0) for e in entries)
+    last = max(e.get("last_played") or 0 for e in entries)
+
+    # Only for Steam's own entries: it never saw a copy that is started without it.
+    counted = steam.get(game.get("steam_appid")) if game["source"] == "steam" else None
+    if counted:
+        sessions = [s for e in entries for s in e.get("sessions", [])]
+        seconds = steamhours.combine(counted, seconds, sessions)
+        last = max(last, counted["last_played"])
+    # playtime_minutes is Steam's figure too, from the Web API, for one account only.
+    return (seconds or (game.get("playtime_minutes") or 0) * 60,
+            max(last, game.get("last_played") or 0) or None)
 
 
 def games_payload():
     tracker = STATE["tracker"]
     active = tracker.active_ids() if tracker else set()
     stats = tracker.stats() if tracker else {}
+    steam = steamhours.read(STATE["cfg"])
 
     out = []
     for game in STATE["library"].get("games", []):
-        tracked_total, tracked_last = _history(stats, game)
+        played, last_played = _history(stats, game, steam)
         art_kind, art_version = art.cache_state(game, STATE["cfg"])
         out.append({
             **game,
             "running": game["id"] in active,
             "art_kind": art_kind,
             "art_version": art_version,
-            # Steam reports lifetime playtime for owned games; our own tracker only
-            # knows what it has watched, so prefer it and fall back to Steam's number.
-            "playtime_seconds": tracked_total or (game.get("playtime_minutes") or 0) * 60,
-            # Steam knows when *it* last ran a game; our own tracking is more recent
-            # when it exists, so prefer it and fall back to Steam's record.
-            "last_played": tracked_last or game.get("last_played"),
+            "playtime_seconds": played,
+            "last_played": last_played,
         })
     return {
         "generated": STATE["library"].get("generated", 0),
@@ -690,9 +698,8 @@ def launch_companions(game):
 
     The game itself has already been launched by the time this runs, so a companion that
     fails is reported rather than raised -- a broken helper must never cost you the thing
-    you actually clicked. Companions are not handed to the playtime tracker: watches are
-    keyed by executable name and a helper left running all day would otherwise log a
-    session against itself, and against the game when the two share a name.
+    you actually clicked. The playtime tracker skips anything used as a companion, because
+    a helper left running all day would otherwise log a session against itself.
     """
     also, failed = [], []
     for mate_id in game.get("companions") or []:
@@ -1224,7 +1231,8 @@ def serve(port=None, open_browser=False):
     cfg = config.load()
     port = port or cfg["port"]
 
-    STATE["tracker"] = playtime.Tracker(cfg.get("playtime_poll_seconds", 15))
+    STATE["tracker"] = playtime.Tracker(cfg.get("playtime_poll_seconds", 15),
+                                        lambda: STATE["library"].get("games", []))
     STATE["tracker"].start()
 
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)

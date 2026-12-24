@@ -244,6 +244,7 @@ function createCard(game) {
   more.className = "more";
   more.textContent = "\u22ef";
   more.title = "More";
+  more.setAttribute("aria-haspopup", "menu");
   more.addEventListener("click", (ev) => {
     ev.stopPropagation();
     const r = more.getBoundingClientRect();
@@ -263,6 +264,7 @@ function createCard(game) {
   // Handlers read el._game so a reused card never acts on a stale record.
   el.addEventListener("click", () => play(el._game));
   el.addEventListener("keydown", (ev) => {
+    if (ev.target !== el) return;   // a key pressed on the "..." button is not for the card
     if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); play(el._game); }
   });
   el.addEventListener("contextmenu", (ev) => {
@@ -446,14 +448,17 @@ async function override(id, fields) {
 /* ---------- context menu ---------- */
 
 const menu = $("menu");
+let menuReturn = null;   // what had focus before the menu took it
 
 function openMenu(game, x, y) {
   if (!game) return;
+  if (!menu.contains(document.activeElement)) menuReturn = document.activeElement;
   menu.textContent = "";
 
   const add = (text, fn) => {
     const b = document.createElement("button");
     b.textContent = text;
+    b.setAttribute("role", "menuitem");
     b.addEventListener("click", () => { closeMenu(); fn(); });
     menu.appendChild(b);
   };
@@ -485,9 +490,30 @@ function openMenu(game, x, y) {
   const r = menu.getBoundingClientRect();
   menu.style.left = `${Math.min(x, innerWidth - r.width - 8)}px`;
   menu.style.top = `${Math.min(y, innerHeight - r.height - 8)}px`;
+  menu.querySelector("button").focus({ preventScroll: true });
 }
 
-function closeMenu() { menu.hidden = true; }
+function closeMenu() {
+  // Only hand focus back if the menu still has it. A click elsewhere has already moved it,
+  // and pulling it back would take the cursor out of the box that was just clicked.
+  const held = menu.contains(document.activeElement);
+  menu.hidden = true;
+  if (held && menuReturn) menuReturn.focus({ preventScroll: true });
+  menuReturn = null;
+}
+
+menu.addEventListener("keydown", (ev) => {
+  const items = [...menu.querySelectorAll("button")];
+  const at = items.indexOf(document.activeElement);
+  const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 }[ev.key];
+  if (to !== undefined) {
+    ev.preventDefault();
+    items.at(to % items.length).focus();
+  } else if (ev.key === "Tab") {
+    ev.preventDefault();
+    closeMenu();
+  }
+});
 
 document.addEventListener("click", (ev) => { if (!menu.contains(ev.target)) closeMenu(); });
 document.addEventListener("scroll", closeMenu, true);

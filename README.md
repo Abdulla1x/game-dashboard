@@ -236,14 +236,26 @@ name anything; the picker in the UI only offers what is installed.
 
 ## Playtime
 
-Steam reports its own last-played time. For everything else the dashboard tracks its own:
-after a launch it polls `tasklist` for the executable, opens a session on first sighting
-and closes it when the process disappears. Sessions under 30 seconds are discarded.
+Every installed game is counted while it runs, whether it was started here, from Steam, from
+another launcher or from the desktop. Every 15 seconds the dashboard asks Windows which
+programs are running and matches them to games by full path. Any program inside a game's own
+folder counts for that game, apart from launchers, crash handlers and similar helpers.
 
-Because tracking is keyed on the executable name, a game whose real binary differs from
-the detected one will not be tracked — fix it with **Pick executable**. Companion apps are
-deliberately not tracked: a helper left running all day would otherwise log a session
-against itself, and against the game whenever the two share an executable name.
+- A session starts when Windows says the program started, so a game that was already open
+  counts in full, and restarting the dashboard during a game changes nothing.
+- Time the PC spends asleep is not counted, and neither are sessions under 30 seconds.
+- Launchers, tools and anything used under **Launch with** are not counted. An app added by
+  hand is a game unless its `type` says otherwise.
+- When two entries share one program, it counts only if you started one of them from here.
+- Minecraft counts while it runs on the Java that the Minecraft, Modrinth or CurseForge
+  launcher installs for it.
+
+For Steam games, Steam's own lifetime hours are read from its files on this PC, adding up
+every account that has signed in here. Steam already counted the sessions the dashboard saw,
+so only time after Steam's last-played time is added on top. Steam's files are never written.
+
+If the wrong program was found for a game outside its own folder, fix it with **Pick
+executable**. Games played while the dashboard is not running can only be known from Steam.
 
 ## Security
 
@@ -305,7 +317,9 @@ groups.py       the mood groups, and which tags lead to them
 art.py          cover art resolution
 peicon.py       largest icon out of a PE binary, and PNG encode/decode
 epicauth.py     one-time Epic sign-in
-playtime.py     session tracking
+playtime.py     which game is running, and its sessions
+processes.py    lists running programs through the Windows API
+steamhours.py   the hours Steam already counted
 vdf.py          Valve KeyValues parser
 winpath.py      Windows/WSL path translation
 winshell.py     PowerShell bridge
