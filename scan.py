@@ -7,6 +7,7 @@ import sys
 import time
 
 import config
+import exefind
 import winpath
 from scanners import (epic, folders, owned_epic, owned_steam, riot, shortcuts,
                       steam, xbox)
@@ -169,7 +170,9 @@ def dedupe_by_name(games, verbose=False):
             loser = current
         else:
             loser = game
-        if verbose:
+        # Two folders of the same name are more likely two things than one, so losing one
+        # is always worth a line in the log.
+        if verbose or loser["source"] == best[key]["source"] == "folder":
             print(f"[scan]   name-dedup {loser['name']} ({loser['source']}) "
                   f"-> kept {best[key]['source']}")
     return list(best.values())
@@ -245,6 +248,8 @@ def apply_overrides(games, overrides):
             # a companion's own companions are never followed, which is also what makes a
             # cycle impossible to build.
             game["companions"] = [c for c in rule["companions"] if isinstance(c, str)]
+        if rule.get("previous_ids"):
+            game["previous_ids"] = rule["previous_ids"]
         if rule.get("exe"):
             exe = rule["exe"]
             if not winpath.drive_of(exe) and game.get("install_dir"):
@@ -254,6 +259,93 @@ def apply_overrides(games, overrides):
             game["exe_name"] = winpath.basename(exe)
         out.append(game)
     return out
+
+
+def _rel_exe(exe, old_name):
+    """An exe override as a path below the game's own folder, wherever that now is."""
+    if not winpath.drive_of(exe):
+        return exe
+    parts = exe.split("\\")
+    lowered = [p.lower() for p in parts[:-1]]
+    if old_name.lower() not in lowered:
+        return None
+    return "\\".join(parts[len(lowered) - lowered[::-1].index(old_name.lower()):])
+
+
+def carry_moved(games, overrides, played_ids):
+    """Point settings and playtime at a game folder that has moved. Returns {old: new}.
+
+    A folder game's id is its path, so moving it to another drive makes it a new game with
+    no history. An id we hold data for, whose folder is gone, and whose folder name turns
+    up exactly once elsewhere, is that game. The old rule is left where it is, so nothing
+    is lost if the guess is wrong or the folder moves back; `previous_ids` on the new rule
+    records the link, which also stops the same move being applied twice.
+    """
+    if not isinstance(overrides, dict):
+        return {}
+    ids = {g["id"] for g in games}
+    by_folder = {}
+    for g in games:
+        if g["source"] == "folder" and g.get("install_dir"):
+            key = winpath.basename(g["install_dir"]).lower()
+            by_folder.setdefault(key, []).append(g)
+
+    adopted = {old for rule in overrides.values() if isinstance(rule, dict)
+               for old in rule.get("previous_ids") or []}
+    known = {k for k, v in overrides.items() if isinstance(v, dict)} | set(played_ids)
+
+    moved = {}
+    for old in sorted(known - ids - adopted):
+        if not old.startswith("folder:"):
+            continue
+        drive, _, rest = old[len("folder:"):].partition("--")
+        parts = rest.split("--")
+        matches = by_folder.get(parts[-1].lower(), [])
+        if len(matches) != 1 or winpath.exists(winpath.join(drive + ":", *parts)):
+            continue
+
+        new = matches[0]
+        before = overrides.get(old)
+        before = before if isinstance(before, dict) else {}
+        rule = overrides.get(new["id"])
+        rule = dict(rule) if isinstance(rule, dict) else {}
+        for field in ("name", "steam_appid", "art", "hidden", "companions"):
+            if field in before:
+                rule.setdefault(field, before[field])
+        if before.get("exe") and "exe" not in rule:
+            exe = _rel_exe(before["exe"], parts[-1])
+            if exe and winpath.exists(winpath.join(new["install_dir"], exe)):
+                rule["exe"] = exe
+        chain = (rule.get("previous_ids") or []) + [old] + (before.get("previous_ids") or [])
+        rule["previous_ids"] = [i for i in dict.fromkeys(chain) if i != new["id"]]
+        overrides[new["id"]] = rule
+        moved[old] = new["id"]
+
+    for rule in overrides.values():
+        if moved and isinstance(rule, dict) and isinstance(rule.get("companions"), list):
+            rule["companions"] = [moved.get(c, c) if isinstance(c, str) else c
+                                  for c in rule["companions"]]
+    return moved
+
+
+def hide_replaced(games):
+    """Hide a hand-added entry whose file is gone when the same game is installed.
+
+    Hidden rather than dropped, so it can still be edited or removed from the UI. With no
+    installed copy it stays visible and marked missing: the drive may just be unplugged.
+    """
+    present = [g for g in games if g.get("installed", True) and not g.get("missing")]
+    names = {_NAME_KEY.sub("", g["name"].lower()) for g in present}
+    exes = {g["exe_name"].lower() for g in present if g.get("exe_name")}
+    for g in games:
+        if not g.get("missing"):
+            continue
+        exe = (g.get("exe_name") or "").lower()
+        generic = exe[:-4] in exefind.GENERIC_NAMES
+        if _NAME_KEY.sub("", g["name"].lower()) in names or (exe in exes and not generic):
+            g["hidden"] = True
+            print(f"[scan] {g['name']}: added by hand, file missing, installed elsewhere "
+                  f"-> hidden")
 
 
 def _blank_owned_record(owned):
@@ -305,6 +397,7 @@ def _blank_record(extra):
         "size_bytes": 0,
         "last_played": None,
         "steam_appid": extra.get("steam_appid"),
+        "missing": bool(exe and not winpath.exists(exe)),
         # What the UI keys "Edit"/"Remove" off. Not `source == "manual"`: that is only a
         # default here, and a hand-written entry may legitimately set its own.
         "user_added": True,
@@ -314,10 +407,26 @@ def _blank_record(extra):
 def run(verbose=False, write=True):
     config.ensure_dirs()
     cfg = config.load()
-    overrides = config.read_json(config.OVERRIDES_JSON, {})
-
     games = dedupe_by_name(collect(cfg, verbose), verbose)
+
+    # Read again, not reused from above: the scan takes long enough for the UI to have
+    # saved something in the meantime, and this writes the file back.
+    # A file that exists but does not parse is a typo in a hand edit; leave it be.
+    overrides = config.read_json(config.OVERRIDES_JSON, None)
+    readable = overrides is not None or not os.path.exists(config.OVERRIDES_JSON)
+    overrides = {} if overrides is None else overrides
+    moved = {}
+    if readable:
+        moved = carry_moved(games, overrides, config.read_json(config.PLAYTIME_JSON, {}))
+    else:
+        print("[overrides] data/overrides.json is not valid JSON — ignoring it")
+    for old, new in moved.items():
+        print(f"[scan] moved: {old} -> {new}")
+    if moved and write:
+        config.write_json(config.OVERRIDES_JSON, overrides)
+
     games = apply_overrides(games, overrides)
+    hide_replaced(games)
     games.sort(key=lambda g: g["name"].lower())
 
     payload = {"generated": int(time.time()), "count": len(games), "games": games}
@@ -373,6 +482,8 @@ def _selftest(games, min_games=0):
 
     seen_names = {}
     for g in games:
+        if g.get("missing") and g.get("hidden"):
+            continue  # superseded by the installed copy, and already out of sight
         key = _NAME_KEY.sub("", g["name"].lower())
         if key in seen_names:
             failures.append(

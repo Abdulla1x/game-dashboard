@@ -20,6 +20,13 @@ _START_MENUS = [
     "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs",
 ]
 
+# Where installers leave shortcuts. Only read for `launch_links`, never scanned for games.
+_DESKTOPS = [
+    "%USERPROFILE%\\Desktop",
+    "%USERPROFILE%\\OneDrive\\Desktop",
+    "C:\\Users\\Public\\Desktop",
+]
+
 # Never a game, however it scores.
 _DENY = re.compile(
     r"uninstall|readme|read me|help|documentation|manual|website|web site|support|"
@@ -86,19 +93,51 @@ def scan(cfg, claimed_paths=None, claimed_appids=None):
                 else:
                     continue
                 if rec and rec["name"].strip() and not _DENY.search(rec["name"]):
-                    found.setdefault(rec["name"].lower(), rec)
+                    found.setdefault(rec["name"].lower(), []).append(rec)
 
-    lnks = [r for r in found.values() if r.get("kind") == "lnk"]
+    # Two menus can hold a shortcut of the same name, one of them dead, so every copy is
+    # kept until its target is known and the first that still works wins.
+    lnks = [r for recs in found.values() for r in recs if r.get("kind") == "lnk"]
     targets = _resolve_lnk_targets([r["file"] for r in lnks])
     for rec in lnks:
         rec["target"] = targets.get(rec["file"].lower())
 
     games = []
-    for rec in found.values():
-        record = _to_game(rec, claimed, claimed_ids)
-        if record:
-            games.append(record)
+    for recs in found.values():
+        for rec in recs:
+            record = _to_game(rec, claimed, claimed_ids)
+            if record:
+                games.append(record)
+                break
     return games
+
+
+def launch_links(cfg):
+    """[(shortcut name, target)] for every .lnk on the desktops and Start Menus.
+
+    An installer's own shortcut is the best evidence there is of which executable starts
+    a game: it knows about the one that must go through a Launcher.exe. Links carrying
+    arguments are left out, since those start something specific inside a host program.
+    """
+    if winpath.ON_WINDOWS:
+        appdata = os.path.expandvars("%APPDATA%")
+        profile = os.path.expandvars("%USERPROFILE%")
+    else:
+        profile = f"C:\\Users\\{config.windows_user(cfg)}"
+        appdata = profile + "\\AppData\\Roaming"
+
+    files = []
+    for folder in _DESKTOPS + _START_MENUS:
+        root = winpath.native(folder.replace("%APPDATA%", appdata)
+                                    .replace("%USERPROFILE%", profile))
+        for cur, _dirs, names in os.walk(root):
+            files.extend(os.path.join(cur, n) for n in names if n.lower().endswith(".lnk"))
+
+    out = []
+    for path, target in _resolve_lnk_targets(files, skip_with_args=True).items():
+        if target.lower().endswith(".exe"):
+            out.append((winpath.basename(path)[:-4], target))
+    return sorted(set(out))
 
 
 def _from_url(path):
@@ -115,20 +154,45 @@ def _from_url(path):
             "target": m.group(1).strip()}
 
 
-def _resolve_lnk_targets(paths):
-    """Resolve many .lnk targets in one PowerShell call (COM startup dominates cost)."""
-    if not paths:
-        return {}
+# Windows caps a command line at 32,767 characters and the paths travel on it. Going over
+# makes the call fail outright, which would read as "no shortcuts at all".
+_BATCH_CHARS = 20000
+
+
+def _batches(paths):
+    batch, used = [], 0
+    for path in paths:
+        if batch and used + len(path) > _BATCH_CHARS:
+            yield batch
+            batch, used = [], 0
+        batch.append(path)
+        used += len(path) + 4
+    if batch:
+        yield batch
+
+
+def _resolve_lnk_targets(paths, skip_with_args=False):
+    """Resolve many .lnk targets in few PowerShell calls (COM startup dominates cost)."""
+    out = {}
+    for batch in _batches(paths):
+        out.update(_resolve_batch(batch, skip_with_args))
+    return out
+
+
+def _resolve_batch(paths, skip_with_args):
     listed = ",".join("'" + winpath.windows(p).replace("'", "''") + "'" for p in paths)
     script = (
         "$s = New-Object -ComObject WScript.Shell; "
         f"@({listed}) | ForEach-Object {{ "
-        "  try { $t = $s.CreateShortcut($_).TargetPath } catch { $t = '' } "
-        "  [PSCustomObject]@{ Link = $_; Target = $t } }"
+        "  $t = ''; $a = ''; "
+        "  try { $k = $s.CreateShortcut($_); $t = $k.TargetPath; $a = $k.Arguments } catch {} "
+        "  [PSCustomObject]@{ Link = $_; Target = $t; Arguments = $a } }"
     )
     out = {}
     for row in winshell.run_json(script, timeout=90):
         if isinstance(row, dict) and row.get("Link"):
+            if skip_with_args and row.get("Arguments"):
+                continue
             out[winpath.native(row["Link"]).lower()] = row.get("Target") or ""
             out[row["Link"].lower()] = row.get("Target") or ""
     return out
@@ -183,6 +247,10 @@ def _to_game(rec, claimed, claimed_appids):
         if not target.lower().endswith(".exe"):
             return None
         if target.lower() in claimed or not _GAME_LOCATIONS.search(target):
+            return None
+        # Self-updating apps install each version to a new folder and can leave a shortcut
+        # behind that points at a deleted one.
+        if not winpath.exists(target):
             return None
         # Catch e.g. "Roblox Studio" -> RobloxStudioInstaller.exe.
         if _DENY.search(winpath.basename(target)):

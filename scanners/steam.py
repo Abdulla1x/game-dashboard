@@ -6,6 +6,7 @@ import re
 import exefind
 import vdf
 import winpath
+from scanners import owned_steam
 
 SOURCE = "steam"
 
@@ -21,6 +22,11 @@ _SKIP_APPIDS = {
 _SKIP_NAME = re.compile(
     r"^(steamworks|steam linux runtime|proton|steam controller|steamvr)", re.I
 )
+
+# Steam writes this into a manifest when it registers an install before it has the app's
+# metadata (a library folder re-added from another drive, say) and does not always go back
+# and fill in the real title.
+_PLACEHOLDER = re.compile(r"^appid_\d+$", re.I)
 
 _MANIFEST_RE = re.compile(r"^appmanifest_(\d+)\.acf$", re.I)
 
@@ -91,13 +97,16 @@ def _read_manifest(native_path, steamapps_win):
     if not winpath.isdir(install_dir):
         return None  # manifest left behind after an uninstall
 
+    if not name or _PLACEHOLDER.match(name):
+        name = owned_steam.store_name(appid) or installdir
+
     # Shallow, non-deep: we only need a process name for playtime tracking, and a
     # full deep walk across every Steam game would dominate scan time.
     exe = exefind.pick(install_dir, name, max_depth=3)
 
     return {
         "id": f"steam:{appid}",
-        "name": name or installdir,
+        "name": name,
         "source": SOURCE,
         "install_dir": install_dir,
         "launch": {"kind": "url", "value": f"steam://rungameid/{appid}"},

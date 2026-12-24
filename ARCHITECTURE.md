@@ -65,6 +65,21 @@ happens to be installed.
 likely games. `pick()` stays the authority on what a game actually is. Running `pick()`
 across every folder on every drive takes minutes, because each miss is re-walked at depth 6.
 
+## Folders of games, launchers and moves
+
+- **A folder that holds several games has to be its own scan root.** Scanned from above it
+  looks like one game, claims everything below it, and the rest vanish. Setup detection
+  offers such folders but never splits one by itself: a trilogy shipped in a single folder
+  has exactly the same shape. A folder that is, or contains, a scan root is never a game.
+- **An existing shortcut outranks the executable heuristic.** It knows which games have to
+  start through a launcher. If the shortcut is dead because the game moved, the path below
+  the game's own folder name is tried in the new place. `launch` is then the launcher while
+  `exe_name` stays the game's binary, because playtime follows `exe_name`.
+- **A folder game's id is its path, so a move makes a new id.** `carry_moved` in `scan.py`
+  copies the old settings across and records `previous_ids`, and playtime is summed over
+  those ids when it is read. `playtime.json` is never rewritten by a scan, since the running
+  server holds it in memory and would write its own copy back over the change.
+
 ## Dedupe
 
 The same game reaches the merge from two sources constantly. It happens twice:
