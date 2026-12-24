@@ -207,8 +207,8 @@ class MovedGameTest(DriveCase):
         game = scan.apply_overrides(games, rules)[0]
         stats = {self.OLD: {"total_seconds": 100, "last_played": 5},
                  self.NEW: {"total_seconds": 20, "last_played": 9}}
-        self.assertEqual(server._history(stats, game), (120, 9))
-        self.assertEqual(server._history({}, game), (0, None))
+        self.assertEqual(server._history(stats, game, {}), (120, 9))
+        self.assertEqual(server._history({}, game, {}), (0, None))
 
     def test_it_happens_once(self):
         rules, games = {}, self.games()

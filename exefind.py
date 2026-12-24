@@ -56,6 +56,11 @@ def is_rejected(stem):
     return any(rx.search(low) for rx in _SKIP_RE)
 
 
+def in_skipped_dir(folders):
+    """True if any of these folder names is one a game never runs from."""
+    return any(f.lower() in _SKIP_DIRS for f in folders)
+
+
 def _depth(path):
     """Separator count, whichever separator this platform's paths actually use.
 

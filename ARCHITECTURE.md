@@ -137,6 +137,31 @@ A game with no cover gets a generated full-bleed 2:3 card tinted from its icon's
 colour, kept off both ends of the luminance range so near-black and near-white icons do
 not produce flat grey cards.
 
+## Playtime (`playtime.py`, `processes.py`, `steamhours.py`)
+
+The tracker looks at everything that is running, so it no longer matters who started a game.
+What keeps the numbers honest:
+
+- **The path decides, not the name.** `Library.owners` tries the game's own program, then the
+  deepest library folder holding it. A name alone counts only when Windows will not give a
+  path and exactly one entry has that name. Unclear means not counted.
+- **Launchers and tools stay in the lookup** even though they are never counted. That is how
+  a tool installed inside a game's folder claims its own process.
+- **The scan's program is often only a starter.** Fortnite, Marvel Rivals and Riot games run
+  as something else in the same folder, which is why the folder counts, minus helpers.
+- **The start time comes from Windows.** Open sessions live in `data/playing.json`, and after
+  a restart one continues only if the running program is older than the last sighting.
+- **A session never starts before that game's last recorded end** (`_begin`). This is what
+  makes a crash between the two saves harmless. Record first, then forget.
+- **A failed listing is `None`, never an empty list**, and nothing is decided until the
+  library has loaded. Either mistake would end every open session.
+- **A long gap between looks is sleep**, and it splits the session.
+
+Steam's total and the dashboard's sessions overlap. `steamhours.combine` lets Steam's total
+stand for everything up to its last-played time and adds only what came after. The result is
+worked out when it is read. `playtime.json` holds only what the dashboard saw itself, so
+Steam's hours can never be added to it twice.
+
 ## The grid must not be rebuilt
 
 `web/app.js` reuses one DOM node per game id. This is not a micro-optimisation: wiping the
@@ -240,9 +265,8 @@ One game, a list of other library ids, launched alongside it. Three things hold 
 - **One level, always.** `launch_companions` calls the launcher directly and never
   re-enters itself, so a cycle is impossible to build rather than merely unlikely. No
   visited-set is needed, and none should be added.
-- **Companions are not tracked.** Playtime watches are keyed by executable name and later
-  calls overwrite earlier ones, so watching a helper would both invent sessions for it and
-  let it steal the key from a game sharing its binary name.
+- **Companions are not tracked.** A helper left running all day would invent sessions for
+  itself, so anything listed as a companion is left out of the count.
 
 A companion id that no longer resolves is reported, not pruned: folder ids are
 path-derived, so an offline drive makes a game disappear, and silently deleting the user's
