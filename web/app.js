@@ -10,7 +10,10 @@ function loadState() {
     query: "",
     sort: "name",
     view: "installed",    // "installed" | "all"
-    sources: new Set(),   // empty = all
+    type: "game",         // "game" | "launcher" | "tool"
+    group: "",            // "" = all
+    groups: [],           // every group name, from the server
+    sources: new Set(),   // empty = all; values are storeOf()
     showHidden: false,
     busy: new Set(),
   };
@@ -18,13 +21,27 @@ function loadState() {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
     if (saved.sort) base.sort = saved.sort;
     if (saved.view) base.view = saved.view;
-    if (Array.isArray(saved.sources)) base.sources = new Set(saved.sources);
+    if (TYPE_LABEL[saved.type]) base.type = saved.type;
+    if (typeof saved.group === "string") base.group = saved.group;
+    // "folder", "manual" and "shortcut" were separate filters once; they are one now.
+    if (Array.isArray(saved.sources)) {
+      base.sources = new Set(saved.sources.map((source) => storeOf({ source })));
+    }
     base.showHidden = !!saved.showHidden;
   } catch (err) {
     /* corrupt or unavailable storage is not worth failing the app over */
   }
   return base;
 }
+
+/* Which shop a game came from. How the scanner found the rest -- a folder, a shortcut, by
+   hand -- says nothing useful to the person playing, so it is all "On this PC". */
+const STORE_LABEL = {
+  steam: "Steam", epic: "Epic", xbox: "Xbox", riot: "Riot", pc: "On this PC",
+};
+const storeOf = (g) => (STORE_LABEL[g.source] ? g.source : "pc");
+const TYPE_LABEL = { game: "Games", launcher: "Launchers", tool: "Tools" };
+const typeOf = (g) => (TYPE_LABEL[g.type] ? g.type : "game");
 
 const state = loadState();
 
@@ -33,6 +50,8 @@ function saveState() {
     localStorage.setItem(STORE_KEY, JSON.stringify({
       sort: state.sort,
       view: state.view,
+      type: state.type,
+      group: state.group,
       sources: [...state.sources],
       showHidden: state.showHidden,
     }));
@@ -41,11 +60,6 @@ function saveState() {
 
 const $ = (id) => document.getElementById(id);
 const grid = $("grid");
-
-const SOURCE_LABEL = {
-  steam: "Steam", epic: "Epic", xbox: "Xbox", riot: "Riot",
-  folder: "Folder", shortcut: "Shortcut", manual: "Manual",
-};
 
 /* ---------- data ---------- */
 
@@ -69,6 +83,7 @@ function signature(games) {
            `\u0001${g.installed === false ? 0 : 1}\u0001${g.playtime_seconds || 0}` +
            `\u0001${g.last_played || 0}\u0001${g.size_bytes || 0}` +
            `\u0001${g.art_version || 0}\u0001${g.art_kind || ""}` +
+           `\u0001${typeOf(g)}\u0001${(g.groups || []).join("|")}` +
            // The count is enough: the pill shows a number, and a companion's *name*
            // lives on its own record, which is already in this string.
            `\u0001${(g.companions || []).length}\u0002`;
@@ -88,6 +103,8 @@ async function refresh() {
 
     const sig = signature(data.games);
     state.games = data.games;
+    state.groups = data.groups || [];
+    if (state.group && !state.groups.includes(state.group)) state.group = "";
     if (sig === lastSignature) return;   // nothing visible changed; leave the DOM alone
     lastSignature = sig;
     render();
@@ -125,12 +142,17 @@ function fmtWhen(unix) {
 
 const isInstalled = (g) => g.installed !== false;
 
+// Only games have groups, so a chosen group is ignored, not lost, on the other two tabs.
+const groupFilter = () => (state.type === "game" ? state.group : "");
+
 function visibleGames() {
   const q = state.query.trim().toLowerCase();
   let list = state.games.filter((g) => {
     if (g.hidden && !state.showHidden) return false;
     if (state.view === "installed" && !isInstalled(g)) return false;
-    if (state.sources.size && !state.sources.has(g.source)) return false;
+    if (typeOf(g) !== state.type) return false;
+    if (groupFilter() && !(g.groups || []).includes(state.group)) return false;
+    if (state.sources.size && !state.sources.has(storeOf(g))) return false;
     if (q && !g.name.toLowerCase().includes(q)) return false;
     return true;
   });
@@ -186,10 +208,10 @@ function render() {
   const bare = state.games.length === 0;
   $("empty").hidden = list.length > 0 || bare;
   $("firstrun").hidden = !(bare && !state.scanning);
-  const pool = state.games.filter((g) => !g.hidden &&
+  const pool = state.games.filter((g) => !g.hidden && typeOf(g) === state.type &&
     (state.view === "all" || isInstalled(g)));
   $("count").textContent = list.length === pool.length
-    ? `${pool.length} games`
+    ? `${pool.length} ${TYPE_LABEL[state.type].toLowerCase()}`
     : `${list.length} of ${pool.length}`;
 
   renderFilters();
@@ -266,12 +288,12 @@ function updateCard(el, game) {
 
   // Re-assigning src restarts the load even when the bytes are identical, so only do
   // it when the art has genuinely changed.
-  const src = `/api/art?id=${encodeURIComponent(game.id)}&v=${game.art_version || 0}`;
+  const src = `/api/art?id=${encodeURIComponent(game.id)}&v=${encodeURIComponent(game.art_version || "0-")}`;
   if (el._img.getAttribute("src") !== src) el._img.setAttribute("src", src);
   el._img.classList.toggle("is-icon", game.art_kind === "icon");
 
   const badge = game.running ? "Running" : game.missing ? "Missing"
-    : (installed ? (SOURCE_LABEL[game.source] || game.source) : "Not installed");
+    : !installed ? "Not installed" : storeOf(game) === "pc" ? "" : STORE_LABEL[storeOf(game)];
   if (el._badge.textContent !== badge) el._badge.textContent = badge;
 
   if (el._title.textContent !== game.name) el._title.textContent = game.name;
@@ -294,15 +316,21 @@ let lastFilters = null;
 
 function renderFilters() {
   const counts = {};
+  const types = { game: 0, launcher: 0, tool: 0 };
+  const groups = {};
   for (const g of state.games) {
     if (g.hidden && !state.showHidden) continue;
     if (state.view === "installed" && !isInstalled(g)) continue;
-    counts[g.source] = (counts[g.source] || 0) + 1;
+    types[typeOf(g)] += 1;
+    if (typeOf(g) !== state.type) continue;
+    counts[storeOf(g)] = (counts[storeOf(g)] || 0) + 1;
+    for (const name of g.groups || []) groups[name] = (groups[name] || 0) + 1;
   }
   const hiddenCount = state.games.filter((g) => g.hidden).length;
 
   // The chip bar is small but rebuilding it on every poll is still visible churn.
-  const sig = JSON.stringify([counts, [...state.sources], state.showHidden, hiddenCount]);
+  const sig = JSON.stringify([counts, types, groups, state.type, state.group, state.groups,
+                              [...state.sources], state.showHidden, hiddenCount]);
   if (sig === lastFilters) return;
   lastFilters = sig;
 
@@ -312,6 +340,7 @@ function renderFilters() {
   const chip = (text, count, on, onClick) => {
     const b = document.createElement("button");
     b.className = "chip" + (on ? " on" : "");
+    b.setAttribute("aria-pressed", on ? "true" : "false");
     const n = document.createElement("span");
     n.className = "n";
     n.textContent = count;
@@ -320,8 +349,41 @@ function renderFilters() {
     box.appendChild(b);
   };
 
-  for (const source of Object.keys(counts).sort()) {
-    chip(SOURCE_LABEL[source] || source, counts[source], state.sources.has(source), () => {
+  const divider = () => {
+    const line = document.createElement("span");
+    line.className = "divider";
+    box.appendChild(line);
+  };
+
+  for (const [type, label] of Object.entries(TYPE_LABEL)) {
+    chip(label, types[type], state.type === type, () => {
+      state.type = type;
+      // A shop picked under Games may have nothing under Tools, and its button would be
+      // gone, leaving an empty grid with no visible reason.
+      state.sources.clear();
+      saveState();
+      render();
+    });
+  }
+
+  if (state.type === "game" && state.groups.length) {
+    const pick = document.createElement("select");
+    pick.className = "group-pick" + (state.group ? " on" : "");
+    pick.setAttribute("aria-label", "Group");
+    pick.add(new Option("All groups", ""));
+    for (const name of state.groups) pick.add(new Option(`${name} (${groups[name] || 0})`, name));
+    pick.value = state.group;
+    pick.addEventListener("change", () => {
+      state.group = pick.value;
+      saveState();
+      render();
+    });
+    box.appendChild(pick);
+  }
+  divider();
+
+  for (const source of Object.keys(STORE_LABEL).filter((s) => counts[s])) {
+    chip(STORE_LABEL[source], counts[source], state.sources.has(source), () => {
       state.sources.has(source) ? state.sources.delete(source) : state.sources.add(source);
       saveState();
       render();
@@ -371,7 +433,7 @@ function confirmInstall(game) {
   openModal(`Install ${game.name}?`, (body) => {
     note(body,
       `${game.name} is in your library but not installed. This hands the download to ` +
-      `${SOURCE_LABEL[game.source] || game.source}, which will ask you where to put it.`);
+      `${STORE_LABEL[game.source] || game.source}, which will ask you where to put it.`);
   }, () => start(game, `Installing ${game.name}`), "Install");
 }
 
@@ -517,10 +579,15 @@ function artDialog(game) {
     appid = field(body, "Steam app ID", game.steam_appid || "", "e.g. 1245620");
     path = field(body, "Or image file path", game.art_override || "",
                  "C:\\path\\to\\cover.jpg");
-  }, () => override(game.id, {
-    steam_appid: appid.value.trim() ? Number(appid.value.trim()) : null,
-    art: path.value.trim() || null,
-  }));
+  }, () => {
+    const fields = { art: path.value.trim() || null };
+    // The box shows the app the scan matched. Sending that back untouched would turn a
+    // guess into a correction, and later scans would never improve on it.
+    if (appid.value.trim() !== String(game.steam_appid || "")) {
+      fields.steam_appid = appid.value.trim() ? Number(appid.value.trim()) : null;
+    }
+    return override(game.id, fields);
+  });
 }
 
 async function exeDialog(game) {
@@ -664,7 +731,7 @@ function companionsDialog(game) {
     for (const mate of sorted) {
       // A helper app is usually hidden from the grid, which is exactly the companion
       // shape -- so hidden entries are offered, and labelled.
-      const tag = [SOURCE_LABEL[mate.source] || mate.source, mate.hidden ? "hidden" : ""]
+      const tag = [STORE_LABEL[storeOf(mate)], mate.hidden ? "hidden" : ""]
         .filter(Boolean).join(" \u00b7 ");
       add(mate.id, mate.name, tag, chosen.has(mate.id));
     }
@@ -845,6 +912,12 @@ async function settingsDialog() {
   let apiKey, gridKey, steamId, owned, port, browser;
 
   openModal("Settings", (body) => {
+    const review = document.createElement("a");
+    review.className = "ghost review-link";
+    review.href = "/review.html";
+    review.textContent = "Review names, covers and groups\u2026";
+    body.appendChild(review);
+
     const hint = section(body, "Game folders",
                          "Folders holding one subfolder per game. Detecting\u2026");
     const holder = document.createElement("div");

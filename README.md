@@ -48,8 +48,11 @@ shortcut targets, Xbox app IDs, and icon rendering). That is all.
   you own but have not installed appear dimmed under **All**; clicking one hands the
   download to its launcher.
 - **`/`** focuses search. Type to filter instantly.
-- **Source chips** filter by Steam / Epic / folder / etc. **Sort** by name, last played,
-  playtime, or size on disk.
+- **Games / Launchers / Tools** keeps Battle.net and friends out of the way of the games.
+- **All groups** narrows the games to a mood: Story, Competitive, Multiplayer,
+  Friendslop, Racing & driving, Chill & building, Survival, Souls games, or Rhythm & aim.
+- **Shop chips** filter by Steam, Epic, Xbox or Riot; everything else is **On this PC**.
+  **Sort** by name, last played, playtime, or size on disk.
 - **Right-click a cover** for: Open folder, Launch with…, Rename, Pick executable,
   Fix cover art, Hide. Apps you added yourself get Edit and Remove too.
 - **+ Add** puts anything else in the library — see below.
@@ -124,10 +127,10 @@ that bury the binary at `…\Gameface\Binaries\Win64\`.
 ### Cover art
 
 1. Steam's own cache — including the newer hash-subdirectory layout
-2. Steam's CDN by app ID
-3. For non-Steam games: name → app ID via Steam's community search, then the CDN
-4. SteamGridDB, if a key is set — this is what covers Epic and Riot titles, launchers and
-   mod clients, which have no Steam app ID at all
+2. Epic's own store art, for games from Epic
+3. Steam's servers, by app ID. For non-Steam games the scan finds the ID by name; see below
+4. SteamGridDB, if a key is set — this is what covers Riot titles, launchers and mod
+   clients, which have no Steam app ID at all
 5. A cover generated from the game's own artwork — the 256px icon inside the executable,
    the `.ico` a shortcut pointed at, or the tile art a Store package ships — centred on a
    gradient sampled from that icon
@@ -139,7 +142,18 @@ Standalone `.ico` files are read the same way: the on-disk format is the same di
 the PE resource section keeps split apart, so a launcher-hosted app gets its *own*
 artwork rather than its launcher's.
 
-A bad name match is fixable: right-click → **Fix cover art** → set the Steam app ID.
+### Names and groups
+
+A game from a bare folder is looked up on Steam by name. No key is needed. The sequel
+number and every meaningful word have to agree, so "Subnautica" is never "Subnautica 2";
+only spelling, short forms and edition words may differ. An exact match also corrects the
+name (`FallGuys` → Fall Guys). A probable one, such as a one-letter typo, only supplies the
+cover and is flagged for you to confirm.
+
+Groups come from Steam's store tags, strongest first, two per game at most.
+
+**⚙ Settings → Review names, covers and groups** lists every installed game with what was
+worked out, the doubtful ones first, and saves each correction as you make it.
 
 ## Configuration
 
@@ -187,7 +201,9 @@ rescans. You can also edit it directly:
   "folder:D--Games--Some Game": { "exe": "Bin\\SomeGame.exe" },
   "folder:D--Games--UE_4.26":   { "hidden": true },
   "folder:D--Games--Stray":     { "steam_appid": 1332010 },
-  "riot:valorant":              { "companions": ["manual:valorant-tracker"] },
+  "folder:D--Games--Some Mod":  { "type": "tool" },
+  "riot:valorant":              { "companions": ["manual:valorant-tracker"],
+                                  "groups": ["Competitive"] },
 
   "extra_games": [
     { "id": "manual:example",
@@ -211,6 +227,9 @@ optional, and `url` replaces `exe` for a protocol or web link. The id is generat
 the name when the entry is created and then frozen: renaming does not move it, so playtime
 and cover art survive. Removing an entry and adding it again under the same name gets its
 playtime back.
+
+`type` is `game`, `launcher` or `tool`. `groups` replaces the automatic groups, and an empty
+list means none.
 
 `companions` lists the ids of entries to launch alongside a game. A hand-written one may
 name anything; the picker in the UI only offers what is installed.
@@ -280,6 +299,9 @@ server.py       HTTP server, 127.0.0.1 only
 scan.py         runs scanners, merges, dedupes, applies overrides
 scanners/       steam, epic, xbox, riot, folders, shortcuts, owned_steam, owned_epic
 exefind.py      the executable heuristic
+titles.py       decides whether two titles are the same game
+storeinfo.py    what Steam knows: app ID, title, cover address, tags
+groups.py       the mood groups, and which tags lead to them
 art.py          cover art resolution
 peicon.py       largest icon out of a PE binary, and PNG encode/decode
 epicauth.py     one-time Epic sign-in
@@ -287,7 +309,7 @@ playtime.py     session tracking
 vdf.py          Valve KeyValues parser
 winpath.py      Windows/WSL path translation
 winshell.py     PowerShell bridge
-web/            index.html, app.js, style.css
+web/            index.html, app.js, review.html, review.js, style.css
 tests/          unittest suite, no external dependencies
 data/           generated: library.json, overrides.json, art/, tokens (gitignored)
 ```

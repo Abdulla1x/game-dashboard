@@ -8,6 +8,9 @@ import time
 
 import config
 import exefind
+import groups
+import storeinfo
+import titles
 import winpath
 from scanners import (epic, folders, owned_epic, owned_steam, riot, shortcuts,
                       steam, xbox)
@@ -27,6 +30,11 @@ OWNED_SCANNERS = [
     ("owned-steam", owned_steam),
     ("owned-epic", owned_epic),
 ]
+
+
+# Raised when records gain fields the UI needs, so a library saved by an older version is
+# scanned again instead of being shown half empty.
+SCHEMA = 2
 
 
 def collect(cfg, verbose=False):
@@ -223,6 +231,8 @@ def apply_overrides(games, overrides):
             by_id[record["id"]] = record
 
     for game in games:
+        game.setdefault("found_name", game["name"])
+        game.setdefault("found_appid", game.get("steam_appid"))
         rule = overrides.get(game["id"])
         if not rule:
             out.append(game)
@@ -328,6 +338,122 @@ def carry_moved(games, overrides, played_ids):
     return moved
 
 
+# Clients that start other things. Still listed, since they are how some games begin, but
+# kept apart from the games. Minecraft Launcher is absent on purpose: it is the only thing
+# a Minecraft install puts on disk, so it stands for the game.
+_LAUNCHERS = re.compile(
+    r"^(battle\.net|epic games launcher|loading bay|riot client|curseforge|modrinth( app)?|"
+    r"rockstar games launcher|ea app|origin|ubisoft connect|uplay|gog galaxy|steam|xbox|"
+    r"prism launcher|heroic( games launcher)?|playnite)$", re.I)
+_TOOLS = re.compile(
+    r"^(content manager|trucksbook( client)?|valorant tracker|source filmmaker|"
+    r"steam 360 video player|.*\b(benchmark tool|gamepad tester|resource archiver|"
+    r"pre-game editor))$", re.I)
+
+TYPES = ("game", "launcher", "tool")
+
+
+def _auto_type(name):
+    name = name.strip()
+    return "launcher" if _LAUNCHERS.match(name) else "tool" if _TOOLS.match(name) else "game"
+
+
+def restore(game):
+    """Put back what the scanner found, undoing enrich() and the overrides.
+
+    Both only ever set fields. Re-applying them to a record in place has to start from the
+    scanner's version, or a cleared rule leaves its last value stuck until the next scan.
+    """
+    if "found_name" in game:
+        game["name"] = game["found_name"]
+        game["steam_appid"] = game["found_appid"]
+    for derived in ("hidden", "art_override", "companions", "type", "groups", "match",
+                    "store_title", "covers"):
+        game.pop(derived, None)
+
+
+def enrich(games, overrides):
+    """Add what Steam knows: the proper title, cover addresses, and groups.
+
+    Runs after apply_overrides, so a corrected appid is what gets looked up and a name or
+    group chosen by hand is never replaced.
+    """
+    rules = overrides if isinstance(overrides, dict) else {}
+
+    def rule(game):
+        found = rules.get(game["id"])
+        return found if isinstance(found, dict) else {}
+
+    for game in games:
+        chosen = rule(game).get("type")
+        game["type"] = chosen if chosen in TYPES else _auto_type(game["found_name"])
+
+    unknown = [g for g in games if g["type"] == "game" and not g.get("steam_appid")]
+    found = storeinfo.match([(g["found_name"], g.get("exe_name")) for g in unknown])
+    for game in games:
+        if rule(game).get("steam_appid"):
+            game["match"] = "pinned"
+    for game in unknown:
+        hit = found.get(game["found_name"])
+        if hit:
+            game["steam_appid"] = hit["appid"] or None
+            game["match"] = hit["level"] or "none"
+
+    details = storeinfo.items([g.get("steam_appid") for g in games if g["type"] == "game"])
+    taken = {titles.key(g["name"]) for g in games
+             if g.get("installed", True) and not g.get("missing")}
+    for game in games:
+        known = details.get(game.get("steam_appid")) or {}
+        if known.get("covers"):
+            game["covers"] = known["covers"]
+        if known.get("title"):
+            game["store_title"] = known["title"]
+
+        if not rule(game).get("name") and not game.get("user_added"):
+            name = titles.clean(game["name"])
+            official = known.get("title")
+            # A name Steam only shouts is not a correction: "Elden Ring", not "ELDEN RING".
+            # Only a folder's name needs correcting; every launcher supplies a real title.
+            if (official and game["source"] == "folder"
+                    and _names_exactly(game, official)
+                    and not (official.isupper() and titles.key(official) == titles.key(name))
+                    and (titles.key(official) == titles.key(name)
+                         or titles.key(official) not in taken)):
+                name = official
+                taken.add(titles.key(name))
+            game["name"] = name
+
+        picked = rule(game).get("groups")
+        if game["type"] != "game":
+            game["groups"] = []
+        elif isinstance(picked, list):
+            game["groups"] = [g for g in picked if isinstance(g, str)]
+        else:
+            game["groups"] = groups.for_tags(known.get("tags") or [])
+    return games
+
+
+def _names_exactly(game, official):
+    """True when the official title is this game's own name, properly written."""
+    if titles.compare(game["found_name"], official) == titles.EXACT:
+        return True
+    other = titles.from_exe(game["found_name"], game.get("exe_name"))
+    return bool(other) and titles.compare(other, official) == titles.EXACT
+
+
+def drop_owned_copies(games):
+    """Remove a not-installed entry once a match shows the game is installed after all.
+
+    _collect_owned already does this by name and appid, but a folder game has neither
+    until it has been matched.
+    """
+    here = [g for g in games if g.get("installed", True)]
+    appids = {g["steam_appid"] for g in here if g.get("steam_appid")}
+    names = {titles.key(g["name"]) for g in here}
+    return [g for g in games if g.get("installed", True)
+            or not (g.get("steam_appid") in appids or titles.key(g["name"]) in names)]
+
+
 def hide_replaced(games):
     """Hide a hand-added entry whose file is gone when the same game is installed.
 
@@ -425,11 +551,11 @@ def run(verbose=False, write=True):
     if moved and write:
         config.write_json(config.OVERRIDES_JSON, overrides)
 
-    games = apply_overrides(games, overrides)
+    games = drop_owned_copies(enrich(apply_overrides(games, overrides), overrides))
     hide_replaced(games)
     games.sort(key=lambda g: g["name"].lower())
 
-    payload = {"generated": int(time.time()), "count": len(games), "games": games}
+    payload = {"schema": SCHEMA, "generated": int(time.time()), "count": len(games), "games": games}
     if write:
         config.write_json(config.LIBRARY_JSON, payload)
     return payload

@@ -4,10 +4,10 @@ Nothing landscape is ever served as-is: cropping a header into a 2:3 tile throws
 two thirds of it. Where a wide banner is all that exists, it gets letterboxed onto a
 generated card instead.
 
-Order: local Steam cache -> art the scanner supplied (Epic's own store art) -> Steam CDN
-by appid -> Steam CDN via fuzzy name match -> SteamGridDB (needs a key) -> a letterboxed
+Order: local Steam cache -> art the scanner supplied (Epic's own store art) -> Steam's
+servers, by the appid the scan settled on -> SteamGridDB (needs a key) -> a letterboxed
 Steam header -> a card generated from the executable's own icon -> generated placeholder.
-Each hit is cached under data/art/.
+Each hit is cached under data/art/, and `art_sources.json` records what it was made from.
 
 Results carry a `kind` so the UI can style them differently. Everything except
 `placeholder` fills the tile edge to edge: a `cover` is real 2:3 art, while a `card` is
@@ -16,7 +16,6 @@ only reached when the icon exists but could not be decoded to build a card from.
 """
 
 import base64
-import difflib
 import hashlib
 import json
 import os
@@ -30,6 +29,7 @@ import urllib.request
 
 import config
 import peicon
+import titles
 import winpath
 import winshell
 
@@ -37,176 +37,12 @@ _CDN = "https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/library_600x90
 
 # SteamGridDB carries portrait covers for the many things Steam has no appid for —
 # launchers, Epic/Riot exclusives, mod clients. Needs a free key in config.json.
-_SGDB_SEARCH = "https://api.steamgriddb.com/api/v2/search/autocomplete/{term}"
-_SGDB_BY_STEAM = "https://api.steamgriddb.com/api/v2/games/steam/{appid}"
-_SGDB_GRIDS = ("https://api.steamgriddb.com/api/v2/grids/game/{gid}"
+_SGDB_SEARCH = "https://www.steamgriddb.com/api/v2/search/autocomplete/{term}"
+_SGDB_BY_STEAM = "https://www.steamgriddb.com/api/v2/games/steam/{appid}"
+_SGDB_GRIDS = ("https://www.steamgriddb.com/api/v2/grids/game/{gid}"
                "?dimensions=600x900,342x482&types=static&nsfw=false")
 
-# Steam's community search: a targeted name -> appid lookup that needs no API key and
-# no 10 MB bulk download, and applies Steam's own fuzzy matching ("Elden Ring" finds
-# "ELDEN RING"). storesearch is a second opinion when the first returns nothing.
-_SEARCH_URL = "https://steamcommunity.com/actions/SearchApps/{term}"
-_STORE_SEARCH_URL = "https://store.steampowered.com/api/storesearch/?term={term}&cc=us&l=en"
-
 _UA = {"User-Agent": "Mozilla/5.0 (compatible; game-dashboard/1.0)"}
-
-# A returned title must look like what we asked for; Steam search always returns
-# *something*, and an unmatched query would otherwise pick up a random game's art.
-_MATCH_CUTOFF = 0.72
-
-_NON_ALNUM = re.compile(r"[^a-z0-9]+")
-# Edition/version noise that stops an otherwise exact name match.
-_NOISE = re.compile(
-    r"\b(definitive|complete|deluxe|ultimate|goty|game of the year|remastered|"
-    r"anniversary|enhanced|legacy|edition|season|repack|multiplayer|"
-    r"v?\d+\.\d[\d.]*)\b",
-    re.I,
-)
-
-_cache_lock = threading.Lock()
-_appid_cache = None
-
-
-def _norm(text):
-    return _NON_ALNUM.sub("", (text or "").lower())
-
-
-def _simplify(name):
-    return _norm(_NOISE.sub(" ", name or ""))
-
-
-# -- Steam app list ------------------------------------------------------
-
-
-def _cache():
-    """Normalized name -> appid (0 means "searched, no good match")."""
-    global _appid_cache
-    if _appid_cache is None:
-        _appid_cache = config.read_json(config.APPLIST_JSON, {})
-    return _appid_cache
-
-
-def _fetch_json(url, timeout=20):
-    try:
-        req = urllib.request.Request(url, headers=_UA)
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.load(resp)
-    except (urllib.error.URLError, OSError, ValueError) as exc:
-        print(f"[art] search failed ({exc}) for {url[:70]}")
-        return None
-
-
-def _similar(query, candidate):
-    a, b = _simplify(query), _simplify(candidate)
-    if not a or not b:
-        return 0.0
-    # Containment alone is not enough: "God of War" is contained in "God of War
-    # Ragnarok", and treating that as a perfect match picks the wrong game's art.
-    # Only count it when the two are close in length.
-    if (a in b or b in a) and min(len(a), len(b)) / max(len(a), len(b)) >= 0.6:
-        return 1.0
-    return difflib.SequenceMatcher(None, a, b).ratio()
-
-
-_CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
-_ABBREV = [
-    (re.compile(r"\bgta\b", re.I), "Grand Theft Auto"),
-    (re.compile(r"\bnfs\b", re.I), "Need for Speed"),
-    (re.compile(r"\bcod\b", re.I), "Call of Duty"),
-    (re.compile(r"\brdr\s*2\b", re.I), "Red Dead Redemption 2"),
-]
-
-
-def _query_variants(name):
-    """Progressively looser search terms; first confident hit wins."""
-    variants = [name]
-
-    # "FallGuys" -> "Fall Guys", so Steam's tokenizer can match it.
-    split = _CAMEL.sub(" ", name)
-    if split != name:
-        variants.append(split)
-
-    expanded = split
-    for pattern, full in _ABBREV:
-        expanded = pattern.sub(full, expanded)
-    if expanded != split:
-        variants.append(expanded)
-
-    # Drop edition/version noise: "Skyrim Anniversary Edition" -> "Skyrim".
-    stripped = _NOISE.sub(" ", expanded)
-    stripped = re.sub(r"[-–—:]+", " ", stripped)
-    stripped = re.sub(r"\s+", " ", stripped).strip()
-    if stripped and stripped.lower() != expanded.lower() and len(stripped) >= 3:
-        variants.append(stripped)
-
-    seen, out = set(), []
-    for v in variants:
-        key = v.lower().strip()
-        if key and key not in seen:
-            seen.add(key)
-            out.append(v.strip())
-    return out
-
-
-def _search_once(query, score_against):
-    term = urllib.parse.quote(query)
-
-    results = _fetch_json(_SEARCH_URL.format(term=term)) or []
-    ranked = [(r.get("name"), r.get("appid")) for r in results
-              if isinstance(r, dict) and r.get("appid")]
-
-    if not ranked:
-        store = _fetch_json(_STORE_SEARCH_URL.format(term=term)) or {}
-        ranked = [(i.get("name"), i.get("id")) for i in store.get("items", [])
-                  if isinstance(i, dict) and i.get("id")]
-
-    best, best_score = None, 0.0
-    for title, appid in ranked:
-        # Score against the query actually used as well as the original name, so a
-        # loosened variant is not penalised for the noise it deliberately dropped.
-        score = max(_similar(score_against, title), _similar(query, title))
-        if score > best_score:
-            best, best_score = (title, appid), score
-    return best, best_score
-
-
-def _search(name):
-    """Query Steam for a title, returning an appid only on a confident match."""
-    overall, overall_score = None, 0.0
-
-    for query in _query_variants(name):
-        best, score = _search_once(query, name)
-        if score > overall_score:
-            overall, overall_score = best, score
-        if best and score >= _MATCH_CUTOFF:
-            try:
-                return int(best[1])
-            except (TypeError, ValueError):
-                return None
-
-    if overall:
-        print(f"[art] {name!r}: best match {overall[0]!r} scored "
-              f"{overall_score:.2f}, below cutoff")
-    return None
-
-
-def guess_appid(name):
-    """Best-effort Steam appid for a non-Steam game name. Cached, including misses."""
-    key = _norm(name)
-    if not key or len(key) < 3:
-        return None
-
-    with _cache_lock:
-        cache = _cache()
-        if key in cache:
-            return cache[key] or None
-
-    appid = _search(name)
-
-    with _cache_lock:
-        _cache()[key] = appid or 0
-        config.write_json(config.APPLIST_JSON, _cache())
-    return appid
 
 
 # -- fetching ------------------------------------------------------------
@@ -333,28 +169,11 @@ _sgdb_offline = False
 def reset_network_state():
     """Forget that lookups failed, so a corrected API key takes effect immediately.
 
-    _sgdb_offline disables SteamGridDB for the rest of the run after the first failure,
-    which is right when the key is wrong or DNS is broken -- but it also means saving a
-    working key in Settings would appear to do nothing until a restart. The .miss
-    markers block re-resolution for 24h for the same reason, so they go too.
+    Tiles that settled for an icon card or a placeholder are retried on their own: the key
+    is part of what `_sources` describes, so a new one makes every such attempt outdated.
     """
     global _sgdb_offline
     _sgdb_offline = False
-
-    dropped = 0
-    try:
-        for name in os.listdir(config.ART_DIR):
-            if name.endswith(".miss"):
-                try:
-                    os.remove(os.path.join(config.ART_DIR, name))
-                    dropped += 1
-                except OSError:
-                    pass
-    except OSError:
-        return 0
-    if dropped:
-        print(f"[art] cleared {dropped} cached miss marker(s)")
-    return dropped
 
 
 def _sgdb_get(url, key):
@@ -402,7 +221,7 @@ def _steamgriddb_cover(game, cfg, dest):
                 continue
             # Same guard as the Steam name search: an unrelated top hit is worse
             # than no art at all.
-            if _similar(game["name"], item.get("name") or "") >= _MATCH_CUTOFF:
+            if titles.compare(game["name"], item.get("name") or ""):
                 gid = item["id"]
                 break
 
@@ -627,12 +446,90 @@ def _paths(game_id):
     return join(".jpg"), join(".png"), join(".card.svg"), join(".miss")
 
 
-def cache_state(game):
+# -- what the art on disk was made from ----------------------------------
+
+_SOURCES_JSON = os.path.join(config.DATA_DIR, "art_sources.json")
+_RETRY = 7 * 86400
+_sources_lock = threading.Lock()
+_sources_cache = None
+
+
+def _sources(game, cfg):
+    """Everything a cover could come from, as one comparable string.
+
+    When it changes there is something new to try: the match was corrected, Epic supplied
+    art, or a SteamGridDB key was saved.
+    """
+    key = (cfg.get("steamgriddb_key") or "").strip()
+    parts = (game.get("steam_appid"), game.get("art_url"), " ".join(game.get("covers") or []),
+             game.get("art_override"), key)
+    return hashlib.md5(repr(parts).encode("utf-8")).hexdigest()[:10]
+
+
+def _records():
+    global _sources_cache
+    if _sources_cache is None:
+        loaded = config.read_json(_SOURCES_JSON, {})
+        _sources_cache = loaded if isinstance(loaded, dict) else {}
+    return _sources_cache
+
+
+def _record(game, cfg):
+    """Remember that everything available for this game has now been tried."""
+    with _sources_lock:
+        _records()[game["id"]] = {"tried": _sources(game, cfg), "t": int(time.time()),
+                                  "appid": game.get("steam_appid")}
+        config.write_json(_SOURCES_JSON, _records())
+
+
+def _tried(game, cfg):
+    """True when the current sources were tried recently and gave no cover."""
+    with _sources_lock:
+        record = _records().get(game["id"]) or {}
+    return (record.get("tried") == _sources(game, cfg)
+            and time.time() - (record.get("t") or 0) < _RETRY)
+
+
+def _wrong_cover(game):
+    """True when the saved cover belongs to an app this game is no longer matched to."""
+    if not game.get("match"):
+        return False   # its own appid, or Steam could not be asked: nothing to compare
+    with _sources_lock:
+        record = _records().get(game["id"])
+    if record:
+        was = record.get("appid")
+    else:
+        # Saved before records were kept, when a cover came from this name lookup.
+        old = config.read_json(config.APPLIST_JSON, {})
+        was = old.get(titles.key(game.get("found_name") or game["name"]))
+    return bool(was) and was != game.get("steam_appid")
+
+
+def forget(game_id):
+    """Drop a game's saved art so the next request builds it again."""
+    for path in _paths(game_id):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    with _sources_lock:
+        if _records().pop(game_id, None):
+            config.write_json(_SOURCES_JSON, _records())
+
+
+# -- public --------------------------------------------------------------
+
+
+def cache_state(game, cfg):
     """(kind, version) for art already on disk, without resolving anything.
 
     Called for every game on every /api/games, so it must never touch the network.
     `kind` is None when nothing is cached yet and the client should wait and see what
-    /api/art actually returns. `version` busts the browser cache when art changes.
+    /api/art actually returns.
+
+    `version` goes into the image address, so the browser asks again exactly when the
+    answer may differ: the file changed, or there is a new source to try. It starts with
+    "0-" when nothing is saved, which the server takes as "do not cache this".
     """
     jpg, png, card, miss = _paths(game["id"])
     newest = 0
@@ -653,11 +550,32 @@ def cache_state(game):
         # own. Claiming "icon" here would style the tile for a 32px icon and then get a
         # full-size card, so say nothing and let the image settle it once it loads.
         kind = None
-    elif os.path.exists(miss) and time.time() - os.path.getmtime(miss) < 86400:
+    elif os.path.exists(miss):
         kind = "placeholder"
     else:
         kind = None
-    return kind, newest
+    return kind, f"{newest}-{_sources(game, cfg)}"
+
+
+def _find_cover(game, cfg, dest):
+    """Path to a real portrait cover, downloading to `dest` if need be, or None."""
+    appid = game.get("steam_appid")
+    if appid:
+        local = _local_steam_cover(cfg, appid)
+        if local:
+            return local
+
+    # Epic's catalog carries real portrait store art, which is authoritative in a way a
+    # match by name never is.
+    urls = [game.get("art_url")] + (game.get("covers") or [])
+    if appid:
+        urls.append(_CDN.format(appid=appid))
+    for url in urls:
+        if url and _download(url, dest):
+            return dest
+
+    # SteamGridDB covers what Steam has no appid for at all.
+    return dest if _steamgriddb_cover(game, cfg, dest) else None
 
 
 def resolve(game, cfg):
@@ -665,48 +583,35 @@ def resolve(game, cfg):
     config.ensure_dirs()
     jpg, png, card, miss = _paths(game["id"])
 
-    if os.path.exists(jpg):
-        return jpg, "cover"
-    if os.path.exists(card):
-        return card, "card"
-
     override = game.get("art_override")
     if override and os.path.exists(winpath.native(override)):
         return winpath.native(override), "cover"
 
-    if os.path.exists(miss) and time.time() - os.path.getmtime(miss) < 86400:
-        return None, "placeholder"
-
-    appid = game.get("steam_appid")
-
-    # 1. Steam's own cache.
-    if appid:
-        local = _local_steam_cover(cfg, appid)
-        if local:
-            return local, "cover"
-
-    # 2. Art the source itself handed us. Epic's catalog carries real portrait store
-    # art, which is authoritative in a way a fuzzy Steam name match never is.
-    supplied = game.get("art_url")
-    if supplied and _download(supplied, jpg):
+    if _wrong_cover(game):
+        forget(game["id"])
+    if os.path.exists(jpg):
         return jpg, "cover"
 
-    # 3/4. CDN, by known appid or by name match.
-    if not appid:
-        appid = guess_appid(game["name"])
-        if appid:
-            game["steam_appid"] = appid  # surfaced in the UI so a bad guess is fixable
+    # A card or a placeholder is a stand-in, so it only holds until there is something new
+    # to try.
+    if _tried(game, cfg):
+        if os.path.exists(card):
+            return card, "card"
+        if os.path.exists(miss):
+            return None, "placeholder"
 
-    if appid and _download(_CDN.format(appid=appid), jpg):
-        return jpg, "cover"
+    cover = _find_cover(game, cfg, jpg)
+    if cover and cover != jpg:
+        return cover, "cover"   # Steam's own file, found again just as fast next time
+    _record(game, cfg)
+    if cover:
+        return cover, "cover"
+    if os.path.exists(card):
+        return card, "card"
 
-    # 4b. SteamGridDB, which covers what Steam has no appid for at all.
-    if _steamgriddb_cover(game, cfg, jpg):
-        return jpg, "cover"
-
-    # 5. A landscape header is better letterboxed than lost.
-    if appid:
-        wide = _local_steam_wide(cfg, appid)
+    # A landscape header is better letterboxed than lost.
+    if game.get("steam_appid"):
+        wide = _local_steam_wide(cfg, game["steam_appid"])
         if wide:
             svg = _wide_card_svg(game["name"], wide)
             if svg:
@@ -714,7 +619,7 @@ def resolve(game, cfg):
                     fh.write(svg)
                 return card, "card"
 
-    # 6. Build a cover from artwork the game already ships.
+    # Build a cover from artwork the game already ships.
     # icon_path wins when set: a launcher-hosted app's exe is the launcher, so its icon
     # is the launcher's logo. The shortcut points at the app's own .ico instead.
     exe = game.get("icon_path") or game.get("exe_path")
@@ -733,7 +638,6 @@ def resolve(game, cfg):
     if _write_card(_package_logo(game.get("install_dir")), card):
         return card, "card"
 
-    # 7. Nothing worked; remember that for a day so we do not retry on every load.
     open(miss, "w").close()
     return None, "placeholder"
 

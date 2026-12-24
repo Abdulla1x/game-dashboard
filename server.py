@@ -26,6 +26,7 @@ import art
 import config
 import detect
 import exefind
+import groups
 import launch as launcher
 import playtime
 import scan
@@ -59,6 +60,9 @@ def load_library(rescan=False):
             payload = scan.run()
         else:
             payload = config.read_json(config.LIBRARY_JSON, {"games": []})
+            if payload.get("schema") != scan.SCHEMA:
+                STATE["library"] = payload   # something to look at while the scan runs
+                payload = scan.run()
         STATE["library"] = payload
         return payload
     finally:
@@ -88,7 +92,7 @@ def games_payload():
     out = []
     for game in STATE["library"].get("games", []):
         tracked_total, tracked_last = _history(stats, game)
-        art_kind, art_version = art.cache_state(game)
+        art_kind, art_version = art.cache_state(game, STATE["cfg"])
         out.append({
             **game,
             "running": game["id"] in active,
@@ -105,6 +109,7 @@ def games_payload():
         "generated": STATE["library"].get("generated", 0),
         "scanning": STATE["scanning"],
         "sizing": STATE["sizing"],
+        "groups": groups.NAMES,
         "games": out,
     }
 
@@ -509,6 +514,18 @@ def _v_companions(value, game_id, already=()):
     return out
 
 
+def _v_groups(value):
+    if not isinstance(value, list) or not all(isinstance(g, str) for g in value):
+        raise Invalid("groups must be a list of names")
+    picked = list(dict.fromkeys(value))
+    unknown = [g for g in picked if g not in groups.NAMES]
+    if unknown:
+        raise Invalid(f"no such group: {unknown[0]}")
+    if len(picked) > groups.MAX_PER_GAME:
+        raise Invalid(f"a game can be in at most {groups.MAX_PER_GAME} groups")
+    return picked
+
+
 _EDITABLE = {
     "scan_roots": _v_paths,
     "extra_game_dirs": _v_paths,
@@ -661,6 +678,7 @@ def _install_manual_record(entry, overrides):
     # apply_overrides appends every other extra_games entry to the list it is given, so
     # hand it a throwaway rather than the library.
     scan.apply_overrides([record], overrides)
+    scan.enrich([record], overrides)
     games.sort(key=lambda g: g["name"].lower())
     STATE["library"]["count"] = len(games)
     config.write_json(config.LIBRARY_JSON, STATE["library"])
@@ -846,7 +864,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, games_payload())
 
         if route == "/api/art":
-            return self._art(query.get("id", [""])[0])
+            return self._art(query.get("id", [""])[0], query.get("v", ["0-"])[0])
 
         if route == "/api/candidates":
             return self._candidates(query.get("id", [""])[0])
@@ -866,7 +884,9 @@ class Handler(BaseHTTPRequestHandler):
         target = os.path.join(config.WEB_DIR, rel)
         if not _within(config.WEB_DIR, target) or not os.path.isfile(target):
             return self._send(404, {"error": "not found"})
-        return self._send_file(target, cache=True)
+        # Kept but always checked: a day-old app.js talking to an updated server breaks in
+        # ways that look like bugs, and on loopback the check costs nothing.
+        return self._send_file(target, cache=True, extra={"Cache-Control": "no-cache"})
 
     def do_POST(self):
         if not self._guard():
@@ -925,7 +945,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": str(exc)})
         return self._send(200, {"ok": True})
 
-    def _art(self, game_id):
+    def _art(self, game_id, version):
         game = find_game(game_id)
         if not game:
             return self._send(404, {"error": "no such game"})
@@ -942,10 +962,14 @@ class Handler(BaseHTTPRequestHandler):
             path = None
 
         if path:
-            return self._send_file(path, cache=True)
+            # Version "0-" means nothing was saved when the page was built, so the same
+            # address can later stand for a different picture. Let the browser keep the
+            # bytes, but make it ask.
+            return self._send_file(path, cache=True, extra=(
+                {"Cache-Control": "no-cache"} if version.startswith("0-") else None))
         return self._send(
             200, art.placeholder_svg(game["name"]), "image/svg+xml",
-            {"Cache-Control": "public, max-age=3600", "X-Art-Kind": kind},
+            {"Cache-Control": "no-cache", "X-Art-Kind": kind},
         )
 
     def _candidates(self, game_id):
@@ -1067,7 +1091,7 @@ class Handler(BaseHTTPRequestHandler):
 
             config.write_json(config.OVERRIDES_JSON, overrides)
             if was != target:
-                _forget_art(game_id)   # or a re-pointed entry keeps the old icon card
+                art.forget(game_id)   # or a re-pointed entry keeps the old icon card
             record = _install_manual_record(entry, overrides)
 
         warnings = ([] if kind == "exe" else
@@ -1111,7 +1135,7 @@ class Handler(BaseHTTPRequestHandler):
 
         # playtime.json keeps its entry on purpose: the id is a deterministic slug of the
         # name, so re-adding the same app gets its history back.
-        _forget_art(game_id)
+        art.forget(game_id)
         return self._send(200, {"ok": True, "removed": game_id})
 
     def _override(self, payload):
@@ -1152,6 +1176,14 @@ class Handler(BaseHTTPRequestHandler):
             except Invalid as exc:
                 return self._send(400, {"error": str(exc)})
 
+        if payload.get("type") not in (None, "") + scan.TYPES:
+            return self._send(400, {"error": "type must be game, launcher or tool"})
+        if payload.get("groups") is not None:
+            try:
+                payload = dict(payload, groups=_v_groups(payload["groups"]))
+            except Invalid as exc:
+                return self._send(400, {"error": str(exc)})
+
         if payload.get("art"):
             art_path = payload["art"]
             if not isinstance(art_path, str) or not art_path.lower().endswith(_IMAGE_EXTS):
@@ -1161,11 +1193,13 @@ class Handler(BaseHTTPRequestHandler):
 
         overrides = config.read_json(config.OVERRIDES_JSON, {})
         rule = overrides.get(game_id, {})
-        for field in ("name", "exe", "steam_appid", "art", "hidden", "companions"):
+        for field in ("name", "exe", "steam_appid", "art", "hidden", "companions",
+                      "type", "groups"):
             if field in payload:
                 value = payload[field]
-                # [] is how the companion picker says "none"; no other field is a list.
-                if value in (None, "", []):
+                # [] is how the companion picker says "none". For groups it is a real answer,
+                # "none of them", and null is what goes back to the automatic ones.
+                if value in (None, "") or (value == [] and field != "groups"):
                     rule.pop(field, None)
                 else:
                     rule[field] = value
@@ -1177,27 +1211,11 @@ class Handler(BaseHTTPRequestHandler):
 
         # Re-apply in place so the UI updates without a full rescan.
         if "steam_appid" in payload or "art" in payload:
-            _forget_art(game_id)
-        # apply_overrides is written for freshly built records: it only ever *sets* these
-        # fields, never clears them. Re-applying in place has to hand it a record in the
-        # same state, or a cleared rule leaves the last value stuck until the next scan --
-        # which is why Unhide appeared to do nothing until a rescan.
-        for derived in ("hidden", "art_override", "companions"):
-            game.pop(derived, None)
-        scan.apply_overrides([game], overrides)
+            art.forget(game_id)
+        scan.restore(game)
+        scan.enrich(scan.apply_overrides([game], overrides), overrides)
         config.write_json(config.LIBRARY_JSON, STATE["library"])
         return self._send(200, {"ok": True, "override": rule})
-
-
-def _forget_art(game_id):
-    """Drop cached art so a corrected appid takes effect immediately."""
-    import re
-    safe = re.sub(r"[^A-Za-z0-9_.-]", "_", game_id)
-    for ext in (".jpg", ".png", ".card.svg", ".miss"):
-        try:
-            os.remove(os.path.join(config.ART_DIR, safe + ext))
-        except OSError:
-            pass
 
 
 def serve(port=None, open_browser=False):
