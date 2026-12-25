@@ -9,7 +9,7 @@ and scaled to the window, see [Sizes](#sizes).
 ## The idea
 
 One screen. A few large blocks at the top (the game to continue, recent games, All games,
-Favourites, Pick for me), then one shelf per group. Finding a game matters more than showing
+Favourites, Pick for me, Stats), then one shelf per group. Finding a game matters more than showing
 every game, so the page stays calm with 60 games and with 300.
 
 - Dark background, large type, real game art. The art brings the colour.
@@ -66,13 +66,24 @@ Groups people make take the next pair from: 240 .09, 40 .1, 15 .09, 125 .09, 305
 - Tile: `linear-gradient(115deg, oklch(.43 k h), oklch(.27 k*.72 h))`, with the scene on the
   right 82% melting into `oklch(.36 k h)` on the left, where the text sits.
 - Small icon on a tile: `oklch(.9 k*.5 h)`. Beside a heading: `oklch(.8 k*.95 h)`.
-- Pick for me is neutral: `#4a4d55` to `#24262b`.
+- Pick for me is neutral: `#4a4d55` to `#24262b`. Stats is 256 .07.
 
 **A game's own colour** is the strongest hue in its cover. It is used twice:
 - Game page panel: `oklch(.225 c h)`. Between hue 40 and 128 the strength is capped at .028,
   because dark yellow looks like mud.
 - Glow under the outline: `oklch(.6 c h / .5)`, strength `min(.17, c * 2.2)`, or .02 for covers
   that are nearly grey.
+
+**Charts** have one blue in two shades, because they always show one thing, hours:
+
+| Part of a bar | Value |
+|---|---|
+| Time in which every game was counted | `#9cc4ff` |
+| Time from before that, when only games started from the dashboard were | `#5c7ab0` |
+| Hours without dates | `#c4c4c4`, the quiet text colour |
+
+The two differ in lightness, so they can be told apart with any colour vision. Wherever both are in one chart
+there is a legend. Text in a chart has the normal text colours, never these.
 
 **Contrast.** All text is at least 4.5:1 against the brightest pixel behind it. Outside the
 tiles, the lowest measured in the prototype is 7.5:1.
@@ -85,18 +96,21 @@ tabular.
 
 | Text | Desk | Couch |
 |---|---|---|
+| The year, on the first page of the summary | 420 | 340 |
 | Starting a game | 96 | 72 |
+| Your year, title or name of a game | 88, from 37 letters on 72 | 68, from 37 letters on 54 |
 | Game page title, when there is no logo | 88, from 37 letters on 72 | 64, from 37 letters on 50 |
 | Screen title | 72 | 64 |
 | Continue playing title, when there is no logo | 64 | 52 |
+| Stats, the largest numbers | 56 | 48 |
 | Pick for me, name of the game | 64, from 37 letters on 50 | 52, from 37 letters on 42 |
 | Side menu title | 44 | 44 |
 | Shelf heading | 42 | 38 |
-| Block title (All games, Favourites, Pick for me) | 42 | 34 |
+| Block title (All games, Favourites, Pick for me, Stats) | 42 | 34 |
 | Group board tile | 40 | 36 |
 | Play button | 36 | 28 |
 | Group tile title | 36 | 34 |
-| Settings section heading | 34 | 32 |
+| Settings section heading, title of a chart | 34 | 32 |
 | Game page facts | 32 | 29 |
 | Settings and menu rows | 30 | 30 |
 | Base text, caption on a shelf | 28 | 28 |
@@ -129,6 +143,7 @@ The window is scaled to fit the layout: `min(width / W, height / minH)`.
 | Space above the first block | 48 | 54 |
 | Bottom bar | 92 | 118, of which 54 is kept empty for TV edges |
 | Continue playing tile | 1180 x 520 to 650, by window height | 800 x 450 |
+| All games, Favourites, Pick for me, Stats | 276, 296, 330, 190 wide | 204, 222, 222, 184 wide |
 | Gap between blocks | 24 | 24 |
 | Cover on a shelf, and gap | 240 x 360, 30 | 212 x 318, 28 |
 | "Open group" tile at the end of a shelf | 300 | 260 |
@@ -142,6 +157,8 @@ The window is scaled to fit the layout: `min(width / W, height / minH)`.
 | Filter button height | 76 | 76 |
 | Settings or menu row | 84 | 80 |
 | Side menu width | 900 | 820 |
+| Chart height, with its labels | 360 | 330 |
+| Bar, at most | 48 | 48 |
 | Game page panel width | 1120 | 900 |
 | On-screen key | 84 | 76 |
 
@@ -205,8 +222,8 @@ There is always exactly one, for every input.
 
 ## Motion
 
-Moving between games must feel instant. Larger movement is only for opening a game, starting it
-and Pick for me.
+Moving between games must feel instant. Larger movement is only for opening a game, starting it,
+Pick for me and turning a page of the yearly summary.
 
 | Moment | What happens |
 |---|---|
@@ -220,6 +237,7 @@ and Pick for me.
 | Side menu | 150 ms, slides in 60 |
 | Start a game | Art widens over 400 ms, `cubic-bezier(.32,.72,0,1)`, text follows after 140 ms |
 | Pick for me | Nine covers run past for 820 ms, `cubic-bezier(.16,.84,.3,1)`, and slow down on the choice. The others then fade out in 90 ms |
+| Turn a page of Your year | The art fades over 200 ms, and the text comes 40 from the side of the next page meanwhile. The text before it is gone at once |
 | Message at the bottom | 160 ms in and out, stays 2.2 s, a long one longer |
 | Pressing with the mouse | The tile gives to .97, the large one to .985, over 120 ms |
 
@@ -228,6 +246,7 @@ and Pick for me.
 - Nothing queues up. When a direction is released, nothing moves after it.
 - The cover stays over the art until the art can be drawn, 600 ms at most, so nothing is ever empty.
 - With "reduce motion" on in Windows: no sliding, no shuffle, and short fades instead.
+- Charts do not grow or move. They are there at once.
 
 ## Sound
 
@@ -260,7 +279,7 @@ within 200 ms is dropped.
 | Back | Backspace or Escape | B | Circle |
 | Favourite | Space | X | Square |
 | Search | Just type, or `/` | Y | Triangle |
-| Next or previous group or letter | PgDn, PgUp | RB, LB | R1, L1 |
+| Next or previous group, letter or page of Your year | PgDn, PgUp | RB, LB | R1, L1 |
 | Group board | Tab | LT | L2 |
 | All games | Shift+Tab or End | RT | R2 |
 | Pick for me | Home | View | Create |
@@ -349,6 +368,31 @@ starts with it, then names containing it. Accents and punctuation are ignored.
   so are the last choices, up to half of the list.
 - Going back from the game's page leads to the choice again.
 
+## Stats
+
+- Opened from its block on Home. The largest numbers first, then most played, over time, when, and what lies around.
+- **Nothing is shown that the data does not support.** A month from before the first session has no bar, no number and
+  says "not counted yet". A 0 means that counting was on and nothing was played.
+- **Hours that were counted differently look different.** Until 24 December 2026 only games started from the dashboard
+  counted, so those hours have the darker blue, and no sentence ever compares the two kinds.
+- **Hours without dates have a place of their own**, All time, in grey and without charts.
+- **Every bar is a tile** with its number on it. The heading of the chart says the selected one in full, also where the bars
+  are too narrow for numbers. Nothing needs the mouse.
+- A month opens that month, a day opens a menu with its games, and a game opens its page. Back undoes each of them.
+- **Period** opens on this year. In January it opens on the last 30 days, because the year has hardly begun.
+- **Left lying around** is about now, so the period does not change it. It says "as far as this PC knows".
+
+## Your year
+
+- Up to seven pages, one thing on each: the year, most played, the top five, month by month, the longest session, the busiest
+  weekday and time of day, and what is counted. **A page with too little to say is left out**, and so is a summary of
+  under one hour.
+- The text stands at the bottom left, over the art of the game it is about. The other pages have the normal background.
+- **One button, always in the same place.** Left and right turn the page, and so do PgUp and PgDn, LB and RB, and the arrows
+  and dots at the bottom right. One page for each press, however long it is held.
+- **The last page says what is not in the numbers**, in plain words, above every cover of the year.
+- Until the end of January, the summary offered is that of the year before.
+
 ## Words
 
 Short and plain, in sentence case. A button says what happens ("Add games", "Edit group").
@@ -362,7 +406,8 @@ Measured with 300 games, in real Chrome on Windows, on the slowest 5% of presses
 | What | Limit |
 |---|---|
 | One move | 8 ms |
-| Opening a game, All games, the board or a group, or going back | 16 ms |
+| Opening a game, All games, the board, a group, Stats or the summary, or going back | 16 ms |
+| Another period, or the next page of the summary | 16 ms |
 | A typed letter, a heart, a tick | 16 ms |
 | Movement after a direction is released | None |
 

@@ -395,7 +395,7 @@ export class View {
     if (!from) return false;
     const sideways = direction === "left" || direction === "right";
     if (from.adjust && sideways) {
-      from.adjust(direction === "left" ? -1 : 1);
+      from.adjust(direction === "left" ? -1 : 1, held);
       return true;
     }
     if (this.columnX === null) this.columnX = this.middleOf(from);

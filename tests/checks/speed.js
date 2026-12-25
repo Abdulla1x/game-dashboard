@@ -6,6 +6,8 @@ import { shownGroups } from "/library.js";
 import { goHome, openAll, openBoard, openGroupFromBoard, topView } from "/navigate.js";
 import { size } from "/sizes.js";
 import { openSpace } from "/space.js";
+import { askStats, openStats } from "/stats.js";
+import { openYear } from "/year.js";
 import { change, frames, keyDown, keyUp, press, shelves, until, wait } from "./tools.js";
 
 function measure(action) {
@@ -166,5 +168,56 @@ export async function speed() {
   }
 
   out.held = await holdThroughUpdates();
+  return out;
+}
+
+/** Stats and the yearly summary, with a year of sessions, and Home, which has a block for them. */
+export async function statsSpeed() {
+  await askStats();
+  await wait(500);
+  const out = { view: size.layout.name, sizes: size.layout.sizes, ms: {} };
+  const several = async (n, open, close) => {
+    const times = [];
+    for (let i = 0; i < n; i += 1) {
+      times.push(measure(() => open(i)));
+      await wait(60);
+      close?.();
+      await frames(2);
+    }
+    return slowest5(times);
+  };
+  out.ms["open Home"] = await several(15, () => goHome(), () => openAll());
+  goHome();
+  out.ms["open Stats"] = await several(20, () => openStats("2026"), () => press("Escape"));
+  openStats("2026");
+  const periods = ["menu:2026", "menu:30", "menu:all", "menu:7"];
+  out.ms["change the period"] = await several(20, (i) => {
+    topView().goTo("stats:period");
+    press("Enter");
+    topView().goTo(periods[i % 4]);
+    press("Enter");
+  });
+  goHome();
+  openStats("2026");
+  const down = ["ArrowDown", "ArrowDown", "ArrowRight", "ArrowDown", "ArrowRight"];
+  out.ms["move in Stats"] = Math.max(await repeat(25, (i) => press(down[i % 5])),
+    await repeat(20, (i) => press(i % 4 ? "ArrowUp" : "ArrowLeft")));
+  topView().goTo("stats:more");
+  out.ms["show all"] = await several(10, () => press("Enter"));
+  goHome();
+  out.ms["open the year"] = await several(20, () => openYear("2026"), () => press("Escape"));
+  openYear("2026");
+  await wait(600);
+  out.ms["turn a page"] = await several(36, (i) => press(i % 12 < 6 ? "ArrowRight" : "ArrowLeft"));
+  goHome();
+
+  // Nothing moves after a direction is let go.
+  openStats("2026");
+  keyDown("ArrowDown");
+  await wait(900);
+  keyUp("ArrowDown");
+  const { selected, y } = topView();
+  await wait(400);
+  out.stayed = topView().selected === selected && topView().y === y && selected.band.index > 3;
   return out;
 }

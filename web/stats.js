@@ -59,7 +59,7 @@ export function dayName(day, withYear = false) {
   const year = withYear || !day.startsWith(yearNow()) ? ` ${date.getFullYear()}` : "";
   return `${date.getDate()} ${MONTHS[date.getMonth()]}${year}`;
 }
-const weekday = (day) => WEEKDAYS[(dateOf(day).getDay() + 6) % 7];
+export const weekday = (day) => WEEKDAYS[(dateOf(day).getDay() + 6) % 7];
 
 const monthName = (key) => `${MONTHS[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}`;
 
@@ -107,14 +107,14 @@ export function openPlayed(id) {
 
 export const PARTS = Array.from({ length: 8 }, (_, i) => `${i * 3}\u2013${i * 3 + 3}`);
 
-const LEGEND = `<div class="legend"><span><i class="full"></i>Every game</span>
+export const LEGEND = `<div class="legend"><span><i class="full"></i>Every game</span>
   <span><i class="partly"></i>Only started from the dashboard</span></div>`;
 
 /** Whether a chart has both kinds of counting in it, so that its two colours need a word. */
-const isMixed = (bars) => bars.some((b) => b.partly > 0) && bars.some((b) => b.seconds > (b.partly || 0));
+export const isMixed = (bars) => bars.some((b) => b.partly > 0) && bars.some((b) => b.seconds > (b.partly || 0));
 
 /** What the bars of a period are called: short below them, and in full. */
-function named(bars) {
+export function named(bars) {
   return bars.map((bar) => (bar.key.length === 7
     ? { ...bar, label: MONTHS[Number(bar.key.slice(5)) - 1].slice(0, 3), full: monthName(bar.key) }
     : { ...bar, label: bars.length > 7 ? String(Number(bar.key.slice(8)))
@@ -176,7 +176,7 @@ function figures(period, key) {
     `<div><dd>${escaped(value)}</dd><dt>${escaped(about)}</dt></div>`)).join("")}</dl>`;
 }
 
-const plural = (n) => `${n} ${n === 1 ? "session" : "sessions"}`;
+export const plural = (n) => `${n} ${n === 1 ? "session" : "sessions"}`;
 
 /** Rows with a cover, a bar and the hours. */
 function ranking(view, period, y, isAll) {
@@ -352,6 +352,25 @@ function choosePeriod(view) {
       back();
     },
   })));
+}
+
+let rehearsed = false;
+
+/** Draw it once where nobody sees it. The first time costs the browser three times as much as
+    later ones, and this way that is not the first press. It loads the covers, too. */
+export function rehearseStats() {
+  if (rehearsed || !known) return;
+  rehearsed = true;
+  const view = new View("stats", stats);
+  view.el.style.visibility = "hidden";
+  view.el.classList.add("under");   // it is not the screen a screen reader should read
+  document.getElementById("views").prepend(view.el);
+  view.refresh();
+  view.el.getBoundingClientRect();
+  setTimeout(() => {
+    clearTimeout(view.trimming);
+    view.el.remove();
+  }, 0);
 }
 
 /** On this year, or on the period that is given: a month is opened from its year. */

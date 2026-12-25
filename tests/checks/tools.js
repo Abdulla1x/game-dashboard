@@ -17,6 +17,7 @@ import { showFilter } from "/screens.js";
 import { openSpace } from "/space.js";
 import { startGame } from "/start-game.js";
 import { askStats, openStats } from "/stats.js";
+import { openYear } from "/year.js";
 import { askName, openSearch } from "/typing.js";
 
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -174,6 +175,16 @@ export const STATS_SCREENS = {
   "stats of all time": statsOf("all"),
   period: () => { topView().goTo("stats:period"); press("Enter"); },
 };
+
+/** Every page of the yearly summary. */
+export const YEAR_SCREENS = Object.fromEntries(
+  ["start", "most", "top", "months", "longest", "when", "counted"].map((page, i) => [`year, ${page}`, async () => {
+    await askStats();
+    goHome();
+    openYear("2026");
+    topView().goToPage(i);
+    if (topView().page !== page) throw new Error(`page ${i} is ${topView().page}, not ${page}`);
+  }]));
 
 // -- the library, as the server would send it -----------------------------
 

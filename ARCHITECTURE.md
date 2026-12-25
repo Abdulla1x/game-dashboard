@@ -223,6 +223,7 @@ it looks and behaves; this is what the code relies on.
 | `game-page.js`, `game-actions.js` | The page of one game, and what is under More |
 | `covers.js` | Choosing a cover |
 | `space.js` | Free up space, and the Uninstall button |
+| `stats.js`, `year.js` | Stats and its bars; the yearly summary, which draws the same numbers |
 | `start-game.js` | Starting a game: waiting, started, or the error |
 | `pick.js` | Pick for me: what may come up, the covers that run past, the choice |
 | `sounds.js` | The menu sounds, made in code |
@@ -332,6 +333,30 @@ Steam's total and the dashboard's sessions overlap. `steamhours.combine` lets St
 stand for everything up to its last-played time and adds only what came after. The result is
 worked out when it is read. `playtime.json` holds only what the dashboard saw itself, so
 Steam's hours can never be added to it twice.
+
+## Stats (`playstats.py`, `web/stats.js`, `web/year.js`)
+
+`/api/stats` sends every period ready to draw, so the page adds nothing up and knows nothing about time zones.
+
+- **`playtime.json` is only read here.** A test compares it byte for byte.
+- **It is worked out once** and kept until a session is recorded, the library or Steam's hours change, or a new day
+  begins. A year of sessions gives about 70 KB in under 10 ms.
+- **Every session is cut at the full hours of the local clock** (`_pieces`). Days, months, weekdays and times of day are
+  sums of the same pieces, so they always add up to the same total, also over midnight, New Year and a clock change.
+- **`EVERY_GAME` is the first day on which every running game counted.** `partly` next to `seconds` is how much of a sum
+  is from before it. The date is fixed in the code, because no version before it counted that way.
+- **A bar says what it is**: `before` the first session, `counted`, or `after` today. Without that, a month nobody
+  watched would look like a month without games.
+- **Hours without dates never get into a period.** `all` comes from the hours the library shows, and has no bars.
+- **Names outlive the library.** `remember_names` keeps name, kind and whether it was hidden in `data/played_names.json`
+  before a scan replaces the library. A game that went before that file existed is "Removed game".
+- **Sessions of a game that moved** are found through `previous_ids`, as everywhere else.
+- **Stats is outside the library**, so a new answer redraws its screens with `drawAgain`. What is drawn of a game still
+  comes from `gameOf`.
+- **`rehearseStats` draws the screen once where nobody sees it**, when there is time after the start. The first drawing costs
+  the browser about 13 ms and later ones 5.
+- **A page of the summary is plain HTML** made from the answer, replaced only when it differs. Its one button is a tile, and
+  `adjust` turns the page. `adjust` gets `held`, so that holding a direction turns one page and not all of them.
 
 ## One dashboard at a time (`alone.py`)
 

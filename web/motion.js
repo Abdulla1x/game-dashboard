@@ -137,3 +137,11 @@ export function widen(view, place) {
     { clipPath: "inset(0px 0px 0px 0px)" }], { duration: 400, easing: EASE_WIDE });
   return undefined;
 }
+
+/** The text of the next page comes from the side it lies on. The one before it is gone at once. */
+export function turnIn(view, leaf, step) {
+  view.turning?.cancel();
+  const from = lessMotion.matches ? HIDDEN : { opacity: 0, transform: `translateX(${step * 40}px)` };
+  view.turning = leaf.animate([from, lessMotion.matches ? SHOWN : { opacity: 1, transform: "none" }],
+    { duration: 200, easing: EASE_OUT });
+}

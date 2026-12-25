@@ -6,7 +6,7 @@ loose folders that belong to no launcher at all — with real cover art for all 
 **Pure Python 3 standard library.** No pip install, no npm, no build step, no service in
 the cloud. It runs a small HTTP server on `127.0.0.1` and opens a browser window at it.
 
-<img src="docs/home.jpg" width="900" alt="The home screen: a large tile for the game to continue, five recent covers, buttons for All games, Favourites and Pick for me, and a shelf of covers for each group">
+<img src="docs/home.jpg" width="900" alt="The home screen: a large tile for the game to continue, five recent covers, buttons for All games, Favourites, Pick for me and Stats, and a shelf of covers for each group">
 
 The games in the pictures on this page are made up.
 
@@ -73,6 +73,8 @@ It works with a mouse, a keyboard or a controller, at a desk or on a TV.
   **Settings → Accounts**. You can also use a picture of your own.
 - **Play status** is Want to play, Playing, Finished or Dropped.
 - **Pick for me** chooses a game for you, from everything or from one group.
+- **Stats** shows what you play most, how much over time, on which days and at what time, and what has been
+  lying around. See [Stats](#stats).
 - **Installing** a game you own asks once more and then hands the download to its store.
 - **Settings → Free up space** lists your games by size, with the free space on each drive. See
   [Uninstalling](#uninstalling).
@@ -82,6 +84,21 @@ It works with a mouse, a keyboard or a controller, at a desk or on a TV.
 <img src="docs/game.jpg" width="900" alt="The page of one game: its name, hours, last played, size and groups on the left, the art on the right, and buttons for Play, Favourite, Play status, Groups and More">
 
 <img src="docs/pick.jpg" width="900" alt="Pick for me with the chosen game in the middle, and buttons for Play, Pick again, Open its page and Pick from">
+
+### Stats
+
+<img src="docs/stats.jpg" width="900" alt="Stats of a year: hours, days, the longest session and the busiest day, the most played games with a bar for each, and hours per month">
+
+Choose the last 7 or 30 days, a year, or all time. Press a month to see its days, and a day to see its games.
+**Your year** is a summary to step through, page by page.
+
+<img src="docs/your-year.jpg" width="900" alt="A page of the yearly summary: the most played game with its logo, its hours, sessions and days, over its art">
+
+The numbers come from the sessions the dashboard sees while it is running. It says where they stop:
+
+- Until 24 December 2026 only games started from the dashboard were counted. Those hours have a darker colour.
+- Steam's totals have no dates, so they are only in **All time**.
+- Months from before the first session say "not counted yet".
 
 ### Uninstalling
 
@@ -370,6 +387,7 @@ epicauth.py     one-time Epic sign-in
 uninstall.py    which uninstaller belongs to a game, and handing it over
 playtime.py     which game is running, and its sessions
 processes.py    lists running programs through the Windows API
+playstats.py    adds the sessions up for Stats
 steamhours.py   the hours Steam already counted
 vdf.py          Valve KeyValues parser
 winpath.py      Windows/WSL path translation

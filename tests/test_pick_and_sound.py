@@ -41,7 +41,7 @@ class PickTest(PageCase):
     def test_what_may_come_up(self):
         got = self.check("pickingFrom")
         self.assertEqual(got, {
-            "noRepeat": [120, False], "count": 294, "matches": [], "sources": 13, "finished": True,
+            "noRepeat": [120, False], "count": 294, "matches": [], "sources": 14, "finished": True,
             "unplayed": True, "surprise": "Surprise me", "menu": ["menu:menu:all", "294 games"],
             "sameAgain": "pick:pick:from", "picksAtOnce": ["pick", True, True],
             "startsOnPlay": "pick:pick:play", "tile": "From Survival", "remembered": "Survival"})

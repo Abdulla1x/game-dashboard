@@ -782,6 +782,118 @@ img { display: block; }
 .view-start p { min-height: 1.25em; margin-top: 20px; font-size: calc(34px * var(--read)); overflow-wrap: anywhere; }
 [data-view="couch"] .view-start .text b { font-size: 72px; }
 
+/* -- your year ------------------------------------------------------------------ */
+
+.view-year, [data-view="couch"] .view-year { bottom: 0; contain: layout style; }
+.scenes { position: absolute; inset: 0; overflow: hidden; }
+.scenes img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+.scenes .on { opacity: 1; }
+.scenes .only-cover { transform: scale(1.12); filter: blur(30px) brightness(.8); }
+.scenes::after {   /* so that the text can be read over any art */
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #000e, #000b 42%, #0000 88%);
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+.scenes.on::after { opacity: 1; }
+
+.leaf {
+  position: absolute;
+  left: var(--margin);
+  right: var(--margin);
+  top: 0;
+  bottom: calc(var(--bar) + 56px + 84px + 52px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 24px;
+}
+.leaf h2 {
+  overflow: hidden;
+  padding-bottom: .1em;
+  margin-bottom: -.1em;
+  font-size: 88px;
+  font-weight: 800;
+  font-stretch: 112%;
+  letter-spacing: -.02em;
+  line-height: 1.05;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.leaf .long { font-size: 72px; }
+.leaf .huge { margin-left: -.04em; font-size: 420px; font-stretch: 125%; letter-spacing: -.05em; line-height: .86; padding: 0; margin-bottom: 0; }
+.leaf .logo { object-fit: contain; object-position: 0 100%; filter: drop-shadow(0 3px 14px #000a); }
+.leaf .label { font-size: calc(40px * var(--read)); font-weight: 600; }
+.leaf .line { font-size: calc(36px * var(--read)); }
+.leaf .strong { font-size: calc(48px * var(--read)); font-weight: 700; }
+.leaf ul { padding: 0; color: var(--quiet); font-size: calc(32px * var(--read)); list-style: none; }
+.leaf .above { position: relative; display: flex; align-items: flex-end; justify-content: space-between; }
+.leaf .legend { position: static; flex: none; }
+.leaf .chart { position: relative; height: 480px; }
+.leaf .chart .tile { top: 0; height: 100%; cursor: default; }
+.leaf .halves { display: flex; justify-content: space-between; }
+.leaf .halves .chart { height: 400px; margin-top: 40px; }
+.leaf .halves .line { color: var(--quiet); }
+
+.top { display: grid; grid-template-columns: repeat(5, var(--wide)); justify-content: space-between; margin: 20px 0 0; padding: 0; list-style: none; }
+.top li { min-width: 0; font-size: calc(30px * var(--read)); }
+.top img, .wall img {
+  aspect-ratio: 2 / 3;
+  border-radius: var(--corner);
+  outline: 1.5px solid #ffffff14;
+  outline-offset: -1.5px;
+  object-fit: cover;
+}
+.top img { width: 100%; margin-bottom: 20px; }
+.top b { display: block; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.top small { color: var(--quiet); font-size: calc(30px * var(--read)); }
+.wall { display: grid; grid-template-columns: repeat(var(--columns), var(--wide)); gap: 12px; margin-top: 12px; }
+.wall img { width: 100%; }
+
+[data-view="couch"] .leaf { bottom: calc(var(--bar) + 56px + 84px + 40px); gap: 18px; }
+[data-view="couch"] .leaf h2 { font-size: 68px; }
+[data-view="couch"] .leaf .long { font-size: 54px; }
+[data-view="couch"] .leaf .huge { font-size: 340px; }
+[data-view="couch"] .leaf .chart { height: 380px; }
+[data-view="couch"] .leaf .halves .chart { height: 320px; margin-top: 24px; }
+
+/* Where you are, and the way on for the mouse. */
+.turns {
+  position: absolute;
+  z-index: 1;
+  right: var(--margin);
+  bottom: calc(var(--bar) + 56px);
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: 84px;
+}
+.turns > button {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--corner);
+  background: #ffffff1f;
+  font-size: 30px;
+}
+.turns > button:disabled { opacity: .3; cursor: default; }
+[data-input="pad"] .turns > button { display: none; }
+.dots { display: flex; }
+.dots button { display: grid; place-items: center; width: 36px; height: 64px; }
+.dots button::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: #fff; opacity: .4; }
+.dots .on::before { opacity: 1; transform: scale(1.35); }
+
 /* -- pick for me --------------------------------------------------------------- */
 
 .run { position: absolute; inset: 0; overflow: hidden; }

@@ -84,6 +84,19 @@ export function untidy() {
           && other.top < box.bottom) found.push(`meets the next one: ${el.textContent.trim()}`);
     }));
   }
+  const leaf = document.querySelector(".view-year:not(.off) .leaf");
+  if (leaf) {
+    const [frame, button] = [leaf, document.querySelector(".view-year .command")].map((el) => el.getBoundingClientRect());
+    for (const el of leaf.querySelectorAll("h2, p, li, .chart, .wall, .logo, .legend, .top img, .wall img")) {
+      const box = el.getBoundingClientRect();
+      if (box.top < 16 * size.scale || box.right > frame.right + 1 || box.bottom > button.top - 13 * size.scale) {
+        found.push(`outside the page: ${leaf.dataset.page} ${el.className || el.tagName} ${Math.round(box.top)} ${Math.round(box.bottom)}`);
+      }
+      if (el.matches("h2, p, li") && (el.scrollWidth > el.clientWidth + 1)) found.push(`cut off: ${el.textContent}`);
+    }
+    const parts = [...leaf.children].map((el) => el.getBoundingClientRect());
+    parts.slice(1).forEach((box, i) => { if (box.top < parts[i].bottom - 1) found.push(`${leaf.dataset.page}: part ${i + 1} meets the one above`); });
+  }
   const [hints, buttons] = ["hints", "buttons"].map((id) =>
     document.getElementById(id).getBoundingClientRect());
   const strip = document.getElementById("playing");

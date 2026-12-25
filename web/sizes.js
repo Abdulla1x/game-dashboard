@@ -19,7 +19,7 @@ const DESK = {
   board: { columns: 5, least: 178, twoLines: 222 }, buttons: [300, 300], editing: [250, 220, 130, 130, 250], find: 640, key: 84,
   page: { width: 1120, logo: [330, 300] }, start: 440,
   pick: [460, 290, 320, 560],
-  chart: 360, figures: 120, line: 66,
+  chart: 360, figures: 120, line: 66, year: { logo: 330, room: 450 },
 };
 
 const COUCH = {
@@ -36,7 +36,7 @@ const COUCH = {
   board: { columns: 4, least: 172, twoLines: 212 }, buttons: [290, 300], editing: [220, 190, 110, 110, 230], find: 620, key: 76,
   page: { width: 900, logo: [270, 200] }, start: 400,
   pick: [400, 260, 290, 520],
-  chart: 330, figures: 110, line: 62,
+  chart: 330, figures: 110, line: 62, year: { logo: 250, room: 420 },
 };
 
 // -- tile and text size -----------------------------------------------------
