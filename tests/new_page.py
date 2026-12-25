@@ -1,0 +1,185 @@
+"""Runs checks inside the new page, in a real browser, on the real server code.
+
+The library is made up, and so are its pictures. A check is a function in tests/checks/: it
+runs in the page, uses the page's own modules, and sends back what it found. Time is real
+here, unlike in test_menu.py, because these checks measure it.
+
+    py tests/new_page.py          serves 300 made-up games on port 8799, to look at by hand
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+from unittest import mock
+from urllib.parse import parse_qs, urlparse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+
+import groups  # noqa: E402
+import peicon  # noqa: E402
+import server  # noqa: E402
+from test_menu import find_browser  # noqa: E402
+
+BROWSER = find_browser()
+CHECKS = os.path.join(HERE, "checks")
+NOON = 1_790_000_000
+WORDS = ("Amber Binary Copper Distant Eleven Frozen Golden Hidden Iron Jolly Kind Lunar Marble "
+         "Northern Ocean Paper Quiet Rapid Silver Turbo Umbra Velvet Winter Yellow Zero 7th").split()
+THINGS = "Harbour Racer Kingdom Drift Garden Signal Tower Arena Valley Protocol Shift".split()
+
+# desk, couch on a 1080p TV, couch on a 4K TV: width, height, real pixels per page pixel
+DESK, COUCH, COUCH_4K = (2560, 1440, 1), (1920, 1080, 1), (1920, 1080, 2)
+
+
+def library(count):
+    """Made-up games. A few have no logo, no wide art, or were never played."""
+    games = []
+    for i in range(count):
+        name = f"{WORDS[i * 7 % len(WORDS)]} {THINGS[i * 5 % len(THINGS)]}"
+        name += f" {i // 26 + 1}" if i >= 26 else ""
+        games.append({
+            "id": f"folder:T--{i}", "name": name, "source": "folder", "type": "game",
+            "installed": True, "install_dir": f"T:\\{i}", "launch": {"kind": "exe", "value": "x"},
+            "groups": [groups.NAMES[i % 9]] + ([groups.NAMES[i * 2 % 9]] if i % 4 == 1 else []),
+            "playtime_minutes": i * 37 % 4000 if i % 3 else 0,
+            "last_played": NOON - i * 40_000 if i % 3 else None,
+        })
+    return games
+
+
+def picture_state(game, cfg):
+    i = int(game["id"].rsplit("-", 1)[1])
+    state = {
+        "todo": [],
+        "cover": {"v": f"c{i}", "via": "steam", "red": 40 + i % 90, "green": 60, "blue": 90,
+                  "hue": i * 31 % 360, "strength": 0.05},
+        "scene": {"v": f"s{i}", "via": "steam", "focus": 60, "tile": i % 5 != 0, "dull": False},
+    }
+    if i % 6:
+        state["wide"] = {"v": f"w{i}", "via": "steam"}
+    if i % 4:
+        state["logo"] = {"v": f"l{i}", "via": "steam", "spread": 1, "light": 12, "size": [900, 300]}
+    return state
+
+
+_pictures = {}
+
+
+def made_up_picture(kind, i):
+    """One of eight pictures per kind, as large as the real ones."""
+    width, height = {"cover": (480, 720), "scene": (1152, 648), "wide": (1920, 620),
+                     "logo": (900, 300)}[kind]
+    key = (kind, i % 8)
+    if key not in _pictures:
+        rows = []
+        for y in range(height):
+            red, green, blue = 60 + key[1] * 24, 40 + y * 160 // height, 200 - key[1] * 20
+            stripe = bytes((red, green, blue, 255)) * 24 + bytes((green, blue, red, 255)) * 24
+            rows.append((stripe * (width // 48 + 1))[:width * 4])
+        _pictures[key] = peicon._png(width, height, rows)
+    return _pictures[key]
+
+
+class Handler(server.Handler):
+    done = result = None
+    screen_width = 0
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/new" and parsed.query:   # with a check to run
+            with open(os.path.join(server.config.WEB_DIR, "new", "index.html"), encoding="utf-8") as fh:
+                html = fh.read()
+            # Headless browsers report a screen of their own invention.
+            html = html.replace("<head>", f"""<head><script>
+                Object.defineProperty(screen, "width",
+                  {{ configurable: true, get: () => {self.screen_width} }});</script>""")
+            html = html.replace("</body>",
+                                '<script type="module" src="/checks/run.js"></script></body>')
+            return self._send(200, html, "text/html; charset=utf-8")
+        if parsed.path.startswith("/checks/"):
+            return self._send_file(os.path.join(CHECKS, os.path.basename(parsed.path)))
+        return super().do_GET()
+
+    def do_POST(self):
+        if self.path != "/result":
+            return super().do_POST()
+        length = int(self.headers["Content-Length"])
+        type(self).result = json.loads(self.rfile.read(length))
+        self._send(200, {"ok": True})
+        self.done.set()
+
+    def _picture(self, game_id, kind, version):
+        picture = made_up_picture(kind, int(game_id.rsplit("-", 1)[1]))
+        return self._send(200, picture, "image/png", {"Cache-Control": "max-age=3600"})
+
+
+def serve(count, port=0):
+    """(server, undo) with a made-up library. Nothing on this PC is read."""
+    httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    httpd.handle_error = lambda *_: None   # the browser closing is not worth a page of errors
+    patches = [
+        mock.patch.dict(server.STATE, {
+            "library": {"games": library(count), "generated": 1}, "port": httpd.server_address[1],
+            "cfg": dict(server.config.DEFAULTS), "tracker": None}),
+        mock.patch.object(server.steamhours, "read", lambda cfg: {}),
+        mock.patch.object(server.pictures, "state", picture_state),
+        mock.patch.object(server.art, "cache_state", lambda game, cfg: ("cover", "1-a")),
+    ]
+    for patch in patches:
+        patch.start()
+
+    def undo():
+        httpd.shutdown()
+        httpd.server_close()
+        for patch in patches:
+            patch.stop()
+    return httpd, undo
+
+
+@unittest.skipUnless(BROWSER, "no Chrome or Edge here")
+class PageCase(unittest.TestCase):
+    def check(self, name, screen=DESK, count=300, timeout=90):
+        """Run one check in the page and return what it sent back."""
+        for made in (("cover", "scene", "wide", "logo") if not _pictures else ()):
+            for i in range(8):
+                made_up_picture(made, i)
+        httpd, undo = serve(count)
+        self.addCleanup(undo)
+        Handler.done, Handler.result = threading.Event(), None
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        profile = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, profile, True)
+
+        width, height, scale = screen
+        Handler.screen_width = width
+        width, height = width + 16, height + 147   # Chrome's own frame, also when headless
+        argv = [BROWSER, "--headless=new", "--disable-gpu", "--no-first-run",
+                "--remote-debugging-port=0",   # or headless Chrome closes after one look
+                f"--window-size={width},{height}", f"--force-device-scale-factor={scale}",
+                f"--user-data-dir={profile}",
+                f"http://127.0.0.1:{httpd.server_address[1]}/new?{name}"]
+        if sys.platform.startswith("linux"):
+            argv.insert(1, "--no-sandbox")
+        page = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        def close():
+            page.terminate()
+            page.wait(20)
+        self.addCleanup(close)
+        self.assertTrue(Handler.done.wait(timeout), f"{name} did not finish")
+        self.assertNotIn("error", Handler.result)
+        return Handler.result
+
+
+if __name__ == "__main__":
+    httpd, _ = serve(300, 8799)
+    print("http://127.0.0.1:8799/new")
+    httpd.serve_forever()

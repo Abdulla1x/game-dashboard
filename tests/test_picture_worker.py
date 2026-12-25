@@ -88,7 +88,7 @@ class WorkerTest(test_pictures.PicturesCase):
         state.start()
         self.addCleanup(state.stop)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
-        self.address = f"http://127.0.0.1:{port}/new"
+        self.address = f"http://127.0.0.1:{port}/new/pictures.html"
 
     def open_page(self):
         argv = [BROWSER, "--headless=new", "--disable-gpu", "--no-first-run",

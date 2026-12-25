@@ -3,23 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pictures - Game dashboard</title>
+<title>Game dashboard</title>
 <link rel="icon" href="/favicon.ico">
-<link rel="stylesheet" href="/new/new.css">
+<link rel="preload" href="/new/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/new/style.css">
 </head>
 <body>
-<header>
-  <h1>Pictures</h1>
-  <p id="progress" role="status">Loading the library</p>
-</header>
-<main id="games"></main>
-<template id="game">
-  <article>
-    <img class="cover" alt="" loading="lazy" decoding="async">
-    <div class="scene"><img alt="" loading="lazy" decoding="async"><div class="title"></div></div>
-    <div class="facts"><h2></h2><dl></dl></div>
-  </article>
-</template>
-<script type="module" src="/new/new.js"></script>
+<div id="stage" tabindex="0" role="application" aria-label="Game library">
+  <div id="background" aria-hidden="true"></div>
+  <div id="views"></div>
+  <div id="bar">
+    <div id="hints"></div>
+    <nav id="buttons" aria-label="Go to"></nav>
+  </div>
+  <div id="message" role="status"></div>
+</div>
+<script type="module" src="/new/main.js"></script>
 </body>
 </html>

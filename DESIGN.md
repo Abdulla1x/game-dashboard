@@ -112,6 +112,11 @@ otherwise. Titles may wrap; names under covers are cut with an ellipsis.
 brightest quarter reaches 4:1, and it is not a full photo. The dashboard measures this itself. It
 measures on dark, so a logo over light art still needs the dark shade behind it.
 
+**The shade** lies behind the logo and the line under it, as wide as the tile and always as tall as
+the two together: black at 87% at the bottom, 73% at the top of the logo, then gone 120 further up.
+It must not fade towards the side: on light art that took the line down to 2.2:1. A black logo cannot
+be saved by a shade. `"logo": false` writes the name instead, where that looks better.
+
 ## Sizes
 
 The window is scaled to fit the layout: `min(width / W, height / minH)`.

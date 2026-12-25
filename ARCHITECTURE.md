@@ -142,7 +142,7 @@ not produce flat grey cards.
 The new page needs a small cover, a wide scene, a trimmed logo and a page colour for every
 installed game. The standard library cannot resize an image, so the work is split. The server
 finds the originals, a worker in the page prepares them, and the server checks and stores the
-results in `data/pictures/`. `/new` is a plain test page that shows them all.
+results in `data/pictures/`. `/new/pictures.html` is a plain test page that shows them all.
 
 A worker, rather than PowerShell's imaging, because the browser already scales well, writes WebP
 and runs on every system the tests run on. It draws on the processor (`willReadFrequently`), so it
@@ -170,6 +170,42 @@ does not compete with the page's own animation for the graphics card.
   game id plus the kind, so nothing in a request can choose one.
 - **A body over the limit gets a 413 and a closed connection.** Left unread on a kept-alive
   connection, its bytes would be taken for the next request.
+
+## The new page (`web/new/`)
+
+Built beside today's page at `/new` until it can do everything that one does. DESIGN.md says how
+it looks and behaves; this is what the code relies on.
+
+| File | Job |
+|---|---|
+| `main.js` | Starts the page, asks `/api/games` for news, feeds the picture worker |
+| `library.js` | Turns the answer into games and groups. Everything drawn comes from here |
+| `screens.js` | What is on each screen, as bands of tiles |
+| `engine.js` | `View`: positions, which tiles exist, where a direction leads |
+| `tiles.js` | How a tile looks: one function makes it, one brings it up to date |
+| `navigate.js` | Which screen is showing, and what each action does |
+| `input.js`, `controllers.js` | Keys, mouse, controllers, and holding a direction |
+| `bar.js`, `sizes.js`, `choices.js` | Hints and messages; desk, couch and scaling; what is remembered |
+
+- **Positions are numbers.** A layout function only calls `band()` and `add()`. A move never asks
+  the browser where something is, which is what keeps it under 2 ms with 300 games.
+- **An update never rebuilds.** `layOut` works out all positions again, then gives each band and
+  tile the element it had, by key. `tile.look` says what can be seen on it. When that differs,
+  `updateTile` sets only the parts that changed. **Anything new that is drawn has to be in
+  `visibleParts` (`library.js`)**, or a change to it goes unnoticed.
+- **Keys must be stable and unique:** `prefix:game id` for games, the group's name for shelves.
+- **What you look at stays put.** `_anchor` remembers where the selected tile was on screen, and
+  `_holdPlace` scrolls to match when something above it came or went.
+- **One direction is held at a time, with one step per beat and no queue.** An update that arrives
+  meanwhile runs between two steps. Losing the window or the controller lets go of everything.
+- **While another window is in front, the page stops asking for frames**, so it costs a running
+  game nothing.
+- **`onHold` pauses the picture worker** from the press until the release.
+- `navigate.js`, `input.js`, `bar.js` and `screens.js` import each other. That works because they
+  only use each other's functions later, never while loading. Keep it that way.
+
+The checks (`tests/new_page.py`, `tests/checks/`) run inside a real browser against the real server
+with made-up games. `py tests/new_page.py` serves the same library to look at by hand.
 
 ## Playtime (`playtime.py`, `processes.py`, `steamhours.py`)
 

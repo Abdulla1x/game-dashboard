@@ -40,6 +40,7 @@ from scanners import shortcuts as shortcut_scanner
 # browser refuses to run a worker that arrives as plain text.
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("image/webp", ".webp")
+mimetypes.add_type("font/woff2", ".woff2")
 
 STATE = {
     "library": {"games": [], "generated": 0},

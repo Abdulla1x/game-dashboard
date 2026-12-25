@@ -1,0 +1,377 @@
+// Moving around: with every input, on every screen, and while the library changes.
+
+import { choices } from "/new/choices.js";
+import { tileOf } from "/new/engine.js";
+import { gamesOf, library, shownGroups } from "/new/library.js";
+import { back, changeScreen, goHome, openAll, topView } from "/new/navigate.js";
+import { listed } from "/new/screens.js";
+import { screenWidth, size } from "/new/sizes.js";
+import {
+  SCREENS, change, frames, keyDown, keyUp, plugIn, press, push, set, shelves, unplug, wait,
+} from "./tools.js";
+
+const DIRECTIONS = ["left", "right", "up", "down"];
+
+/** Tiles that no series of moves leads to. */
+function unreachable() {
+  const view = topView();
+  const seen = new Set([view.selected.key]);
+  const queue = [...seen];
+  while (queue.length) {
+    const key = queue.shift();
+    for (const direction of DIRECTIONS) {
+      view.goTo(key, { still: true });
+      const to = view.next(direction);
+      if (to && !seen.has(to.key)) {
+        seen.add(to.key);
+        queue.push(to.key);
+      }
+    }
+  }
+  return [...view.tiles.keys()].filter((key) => !seen.has(key));
+}
+
+/** Text that is too small in real pixels, cut off, or in the way of something else. */
+function untidy() {
+  const smallest = size.layout.name === "couch" ? 25.99 : 20.99;
+  const found = [];
+  const walker = document.createTreeWalker(document.getElementById("stage"), NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const { data, parentElement: el } = walker.currentNode;
+    const shown = el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    if (!data.trim() || !shown) continue;
+    const pixels = parseFloat(getComputedStyle(el).fontSize) * size.scale * devicePixelRatio;
+    if (pixels < smallest) found.push(`${data.trim().slice(0, 20)}: ${pixels.toFixed(1)} px`);
+  }
+  for (const face of document.querySelectorAll(
+    ".filter .face, .row .face, .open-group .face, .action b, .action p")) {
+    if (!face.checkVisibility({ visibilityProperty: true })) continue;
+    if (face.scrollWidth > face.clientWidth + 1 || face.scrollHeight > face.clientHeight + 1) {
+      found.push(`cut off: ${face.textContent.trim().slice(0, 30)}`);
+    }
+  }
+  const [hints, buttons] = ["hints", "buttons"].map((id) =>
+    document.getElementById(id).getBoundingClientRect());
+  if (hints.right > innerWidth - 90 * size.scale) found.push("hints reach the edge");
+  if (buttons.width && hints.right > buttons.left) found.push("hints meet the buttons");
+  return found;
+}
+
+export async function screens() {
+  const out = { view: size.layout.name, tiles: {}, problems: [] };
+  for (const [name, open] of Object.entries(SCREENS)) {
+    open();
+    await frames(3);
+    const { tiles } = topView();
+    out.tiles[name] = tiles.size;
+    for (const key of unreachable()) out.problems.push(`${name}: cannot reach ${key}`);
+    topView().goTo([...tiles.keys()].at(-1));
+    await frames(3);
+    for (const problem of untidy()) out.problems.push(`${name}: ${problem}`);
+  }
+  return out;
+}
+
+export async function goingBack() {
+  const out = {};
+  const view = topView();
+  const { key } = shelves()[2].tiles[3];
+  view.goTo(key);
+  const { y } = view;
+  press("End");
+  out.allOpened = topView().name;
+  press("Escape");
+  out.sameTileAndPlace = topView() === view && view.selected.key === key && view.y === y;
+  press("Tab", { shiftKey: true });
+  out.shiftTab = topView().name;
+  press("Backspace");
+  press("F2");
+  out.settings = topView().name;
+  press("F2");
+  out.settingsAgain = topView().name;
+
+  // The tile at the end of a shelf opens All games with that group only.
+  const shelf = shelves()[1];
+  view.goTo(shelf.tiles.at(-1));
+  press("Enter");
+  out.onlyThatGroup = topView().name === "all"
+    && listed(topView()).length === gamesOf(shelf.group).length;
+  topView().goTo("filter:show");
+  press("Enter");
+  out.menu = topView().name;
+  topView().goTo("menu:all");
+  press("Enter");
+  out.allAgain = topView().name === "all" && listed(topView()).length === library.games.length;
+  topView().goTo("filter:sort");
+  press("Enter");
+  out.recentFirst = listed(topView())[0].id === gamesOf("all")[0].id;
+  press("Escape");
+  out.enterOnAGame = (view.goTo(key), press("Enter"),
+    topView() === view && document.getElementById("message").classList.contains("on"));
+  return out;
+}
+
+/** Hold a direction with key events the way Windows sends them, then let go. */
+async function hold(key, ms) {
+  const from = topView().selected.key;
+  const until = performance.now() + ms;
+  keyDown(key);
+  while (performance.now() < until) {
+    await wait(33);
+    keyDown(key, { repeat: true });
+  }
+  keyUp(key);
+  const at = topView().selected.key;
+  const { y } = topView();
+  await wait(400);
+  return { moved: at !== from, stayed: topView().selected.key === at && topView().y === y };
+}
+
+export async function holding() {
+  const told = [];
+  const { postMessage } = Worker.prototype;
+  Worker.prototype.postMessage = function post(data) {
+    if ("hold" in data) told.push(data.hold);
+    postMessage.call(this, data);
+  };
+  const out = {};
+  topView().goTo(shelves()[0].tiles[0]);
+  out.right = await hold("ArrowRight", 700);
+  out.down = await hold("ArrowDown", 700);
+  openAll();
+  out.downInAll = await hold("ArrowDown", 900);
+  out.pictureWorkerTold = told.join();
+
+  // Another window coming to the front lets go of everything.
+  keyDown("ArrowUp");
+  await wait(450);
+  dispatchEvent(new Event("blur"));
+  const { key } = topView().selected;
+  await wait(400);
+  out.stopsWithTheWindow = topView().selected.key === key;
+  dispatchEvent(new Event("focus"));
+  keyUp("ArrowUp");
+  press("ArrowDown");
+  out.worksAgain = topView().selected.key !== key;
+  return out;
+}
+
+const CONTROLLERS = {
+  "Xbox by cable": "Xbox 360 Controller (XInput STANDARD GAMEPAD)",
+  "Xbox by Bluetooth": "Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)",
+  DualSense: "DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)",
+  "DualShock 4": "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)",
+  unknown: "8BitDo (STANDARD GAMEPAD Vendor: 2dc8 Product: 3106)",
+};
+
+export async function controllers() {
+  const out = {};
+  for (const [name, id] of Object.entries(CONTROLLERS)) {
+    goHome();
+    const view = topView();
+    view.goTo(view.first);
+    const pad = plugIn(id);
+    await frames(2);
+    const places = [view.selected.key];
+    for (const button of [13, 15, 5]) {   // down, right, right bumper
+      await push(pad, button);
+      places.push(view.selected.key);
+    }
+    const hint = document.querySelector("#hints kbd");
+    await push(pad, 7);
+    const all = topView().name;
+    await push(pad, 1);
+    out[name] = {
+      moves: new Set(places).size, all, back: topView().name,
+      hint: hint.textContent || hint.querySelectorAll("circle, path, rect").length,
+    };
+  }
+  return out;
+}
+
+export async function controllerTrouble() {
+  const out = {};
+  const view = topView();
+  const row = shelves()[0].tiles;
+  const id = CONTROLLERS["Xbox by cable"];
+
+  const [pad, copy] = [plugIn(id, 0), plugIn(id, 1)];   // Steam adds a copy
+  await frames(2);
+  view.goTo(row[0]);
+  set(pad, 15, 1);
+  set(copy, 15, 1);
+  await frames(4);
+  set(pad, 15, 0);
+  set(copy, 15, 0);
+  await frames(4);
+  out.copyMoves = view.selected.index;
+
+  unplug(1);
+  view.goTo(row[0]);
+  set(pad, 15, 1);
+  await wait(600);
+  unplug(0);
+  await frames(2);
+  const at = view.selected.index;
+  await wait(400);
+  out.unplugged = { moved: at > 1, stayed: view.selected.index === at };
+
+  const other = plugIn(CONTROLLERS["Xbox by Bluetooth"]);
+  view.goTo(row[0]);
+  Object.assign(other, { axes: [0.3, 0.2, 0, 0], timestamp: performance.now() });
+  await frames(5);
+  out.drift = view.selected.index;
+  Object.assign(other, { axes: [0.95, 0.2, 0, 0], timestamp: performance.now() });
+  await wait(1000);
+  other.axes = [0, 0, 0, 0];
+  await frames(3);
+  const stick = view.selected.index;
+  await wait(300);
+  out.stick = { moved: stick > 4 && stick < 12, stayed: view.selected.index === stick };
+  return out;
+}
+
+export async function mouse() {
+  const out = {};
+  const view = topView();
+  const point = (type, el, more = {}) => {
+    const box = el.getBoundingClientRect();
+    el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true,
+      clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, ...more }));
+  };
+  const target = shelves()[0].tiles[2];
+  point("mousemove", document.getElementById("bar"));
+  point("mousemove", target.el);
+  out.pointingSelects = view.selected === target;
+  target.el.dispatchEvent(new WheelEvent("wheel", { deltaY: 900, bubbles: true }));
+  out.wheelScrolls = view.y > 500;
+  press("ArrowDown");
+  out.keyStartsFromWhatIsSeen = view.isSeen(view.selected);
+
+  view.goTo(view.first, { still: true });
+  await frames(3);
+  const arrow = document.querySelector('.arrows [data-shelf="1"]');
+  const shelf = view.bands.find((band) => band.el === arrow.closest(".band"));
+  point("click", arrow);
+  out.shelfArrow = shelf.x > 500;
+  point("click", view.tiles.get("action:all").el);
+  out.clickOpensAll = topView().name;
+  point("click", document.querySelector('[data-letter="S"]'));
+  out.letter = topView().selected.game.letter;
+  out.markedLetter = document.querySelector(".letters .on").textContent;
+  topView().goTo("filter:show");
+  point("click", topView().selected.el);
+  out.menu = topView().name;
+  point("click", document.querySelector(".shade"));
+  out.clickBesideCloses = topView().name;
+  point("mouseup", document.getElementById("stage"), { button: 3 });
+  out.sideButton = topView().name;
+  return out;
+}
+
+/** The library changes while the page is open. */
+export async function updates() {
+  const out = {};
+  const view = topView();
+  const shelf = shelves()[4];
+  view.goTo(shelf.tiles[4]);
+  await wait(300);
+  const { key, game } = view.selected;
+  const images = () => new Map([...view.el.querySelectorAll(".cover")]
+    .map((el) => [tileOf(el).key, el.querySelector("img")]));
+  const kept = (before) => {
+    const after = images();
+    return [...before].filter(([k]) => after.has(k)).every(([k, img]) => after.get(k) === img);
+  };
+  const place = () => {
+    const box = view.selected.el.getBoundingClientRect();
+    return `${Math.round(box.x)} ${Math.round(box.y)}`;
+  };
+  let changes = 0;
+  const watcher = new MutationObserver((list) => { changes += list.length; });
+  const watch = () => watcher.observe(view.el,
+    { subtree: true, childList: true, attributes: true, characterData: true });
+  const seen = () => { changes += watcher.takeRecords().length; const n = changes; changes = 0; return n; };
+
+  // The same answer again.
+  await change(() => {});
+  watch();
+  await change(() => {});
+  out.sameAnswerChanges = seen();
+
+  // More hours for one game: only its words change.
+  let before = images();
+  const added = [];
+  const pictures = new MutationObserver((list) => added.push(...list));
+  pictures.observe(view.el, { subtree: true, attributeFilter: ["src"] });
+  await change((games) => { games.find((g) => g.id === game.id).playtime_seconds += 360_000; });
+  out.hours = {
+    kept: kept(before), pictures: added.length, sameTile: view.selected.key === key,
+    changes: seen() < 12,
+    said: view.selected.el.querySelector("small").textContent
+      === `${((game.seconds + 360_000) / 3600).toLocaleString("en", { maximumFractionDigits: 1 })} hours`,
+  };
+
+  // A new game and a removed one above the selected shelf. The tile stays under your eyes.
+  before = images();
+  const at = place();
+  const first = shownGroups()[0];
+  await change((games) => {
+    const gone = games.findIndex((g) => g.groups[0] === first);
+    games.splice(gone, 1);
+    games.push({ ...games[0], id: "folder:T--999", name: "New arrival", groups: [first],
+      last_played: 1_800_000_000 });
+  });
+  await frames(4);
+  out.arrival = {
+    kept: kept(before), samePlace: place() === at, sameTile: view.selected.key === key,
+    shown: view.tiles.has(`${first}:folder:T--999`) && view.tiles.has("recent:folder:T--999"),
+  };
+
+  // A whole shelf above goes away.
+  const y = place();
+  await change((games) => games.forEach((g) => { g.groups = g.groups.filter((x) => x !== first); }));
+  await frames(4);
+  out.shelfGone = { samePlace: place() === y, sameTile: view.selected.key === key,
+    gone: !shownGroups().includes(first) };
+
+  // The selected game itself goes away: its neighbour takes over.
+  const { index, band } = view.selected;
+  await change((games) => games.splice(games.findIndex((g) => g.id === game.id), 1));
+  out.selectedGone = view.selected.band.group === band.group && view.selected.index === index
+    && view.selected.el.classList.contains("on")
+    && document.querySelectorAll(".view-home .on").length === 1;
+
+  // A new cover is a new address on the same image.
+  const other = view.selected;
+  const img = other.el.querySelector("img");
+  await change((games) => { games.find((g) => g.id === other.game.id).pictures.cover.v = "new"; });
+  out.newCover = view.selected.el.querySelector("img") === img && img.src.endsWith("v=new");
+
+  // Everything goes, and comes back.
+  let saved;
+  await change((games) => { saved = games.splice(0); });
+  press("ArrowDown");
+  out.empty = view.tiles.size === 0 && document.querySelector(".heading").textContent !== "";
+  await change((games) => games.push(...saved));
+  press("ArrowDown");
+  out.fullAgain = view.tiles.size > 100 && Boolean(view.selected);
+  return out;
+}
+
+export async function choosingTheView() {
+  const out = { automatic: size.layout.name, screen: screenWidth() };
+  changeScreen("couch");
+  out.chosen = size.layout.name;
+  out.saved = JSON.parse(localStorage.getItem("game-dashboard")).screens;
+  // A visit later, the page reads the choice again.
+  const later = await import("/new/choices.js?later");
+  out.remembered = later.choices.screens;
+  // On another screen the choice does not apply.
+  Object.defineProperty(screen, "width", { configurable: true, get: () => 2000 });
+  dispatchEvent(new Event("resize"));
+  out.onAnotherScreen = size.layout.name;
+  choices.screens = {};
+  back();
+  return out;
+}
