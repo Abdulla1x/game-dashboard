@@ -1,0 +1,178 @@
+// What each kind of tile looks like. MAKE builds one, UPDATE brings an existing one up to
+// date. An update sets only what differs: giving a picture the address it already has would
+// still make some browsers draw it again.
+
+import { CHECK, NEXT, PREVIOUS, groupIcon } from "./icons.js";
+import { element } from "./html.js";
+import {
+  groupColour, groupScenes, hours, lastPlayed, otherScenes, playedLine,
+} from "./library.js";
+import { size } from "./sizes.js";
+
+export function makeTile(tile) {
+  const el = MAKE[tile.type](tile);
+  tile.el = el;
+  updateTile(tile);
+  return el;
+}
+
+export function updateTile(tile) {
+  UPDATE[tile.type](tile.el, tile);
+}
+
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
+
+function setImage(img, address) {
+  if (img.getAttribute("src") === address) return;
+  if (address) img.src = address;
+  else img.removeAttribute("src");
+}
+
+function setLabel(el, text) {
+  if (el.getAttribute("aria-label") !== text) el.setAttribute("aria-label", text);
+}
+
+/** `--hue` and `--strength`, which every colour of a group is made from. */
+export function setGroupColour(el, group) {
+  const [hue, strength] = groupColour(group);
+  el.style.setProperty("--hue", hue);
+  el.style.setProperty("--strength", strength);
+}
+
+/** Children made of pictures that change rarely: drawn again only when they differ. */
+function setDrawing(el, html) {
+  if (el.drawing === html) return;
+  el.drawing = html;
+  el.innerHTML = html;
+}
+
+const picture = (address, style = "") =>
+  `<img alt="" src="${address}" style="${style}" decoding="async" draggable="false">`;
+
+/** Behind the text of a group tile: a scene that melts into the group's colour. */
+function groupDrawing(group) {
+  const game = groupScenes().get(group);
+  return (game ? `${picture(game.scene)}<i class="melt"></i>` : "") + groupIcon(group);
+}
+
+const ACTION_DRAWING = {
+  all: () => `<i class="slices">${otherScenes().slice(0, 3)
+    .map((g) => picture(g.scene, `object-position:${g.focus}% 50%`)).join("")}</i>`
+    + `<i class="melt"></i>${groupIcon("all")}`,
+  favourites: () => groupDrawing("favourites"),
+  pick: () => `<i class="fan">${otherScenes().slice(3, 6)
+    .map((g) => picture(g.cover)).join("")}</i>${groupIcon("pick")}`,
+};
+
+/** How large a logo is drawn: about the same area for every shape, inside the space it has. */
+function logoBox([width, height], roomAcross, roomDown) {
+  const scale = Math.min(roomAcross / width, roomDown / height,
+    Math.sqrt((roomAcross * roomDown * 0.42) / (width * height)));
+  return [Math.round(width * scale), Math.round(height * scale)];
+}
+
+const MAKE = {
+  cover: () => element(`<div class="cover"><div class="face"><img alt="" decoding="async"
+    draggable="false"></div><div class="caption"><b></b><small></small></div></div>`),
+
+  continue: () => element(`<div class="continue"><div class="face">
+    <img class="art" alt="" draggable="false">
+    <div class="text"><img class="logo" alt="" draggable="false"><b></b><p></p></div>
+    </div></div>`),
+
+  action: (tile) => {
+    const el = element(`<div class="action ${tile.group}"><div class="face">
+      <i class="drawing"></i><b></b><p></p></div></div>`);
+    setGroupColour(el, tile.group);
+    return el;
+  },
+
+  openGroup: (tile) => {
+    const el = element(`<div class="open-group"><div class="face">
+      <i class="drawing"></i><b></b><p></p></div></div>`);
+    setGroupColour(el, tile.group);
+    return el;
+  },
+
+  filter: () => element(`<div class="filter"><div class="face"><small></small><b></b></div></div>`),
+
+  row: () => element(`<div class="row"><div class="face"><i class="group-icon"></i><b></b>
+    <i class="tick"></i><span><button data-adjust="-1" aria-label="Previous">${PREVIOUS}</button>
+    <u></u><button data-adjust="1" aria-label="Next">${NEXT}</button></span></div></div>`),
+};
+
+const UPDATE = {
+  cover(el, { game, named, noCaption }) {
+    const [face, caption] = el.children;
+    face.style.backgroundColor = game.average;
+    setImage(face.firstElementChild, game.cover);
+    el.classList.toggle("named", Boolean(named));
+    el.classList.toggle("no-caption", Boolean(noCaption));
+    setText(caption.children[0], game.name);
+    setText(caption.children[1], named ? "" : playedLine(game));
+    setLabel(el, `${game.name}, ${playedLine(game)}`);
+  },
+
+  continue(el, { game }) {
+    const art = el.querySelector(".art");
+    const logo = el.querySelector(".logo");
+    const [name, line] = [el.querySelector("b"), el.querySelector("p")];
+    el.firstElementChild.style.backgroundColor = game.average;
+    setImage(art, game.wide || game.scene || game.cover);
+    art.style.objectPosition = `50% ${game.wide ? 25 : 22}%`;
+    art.classList.toggle("dull", Boolean(game.wide) && game.dull);
+
+    logo.hidden = !game.logo;
+    name.hidden = Boolean(game.logo);
+    setImage(logo, game.logo);
+    if (game.logo) {
+      const { continueWidth, name: view } = size.layout;
+      const [width, height] = logoBox(game.logoSize, continueWidth * 0.62,
+        view === "desk" ? 230 : 170);
+      logo.style.width = `${width}px`;
+      logo.style.height = `${height}px`;
+    }
+    setText(name, game.name);
+    const facts = ["Continue playing", hours(game),
+      game.last ? `last played ${lastPlayed(game)}` : ""].filter(Boolean);
+    setDrawing(line, facts.map((fact) => `<span>${fact}</span>`).join(""));
+    setLabel(el, `Continue ${game.name}, ${playedLine(game)}`);
+  },
+
+  action(el, { group, title, line }) {
+    setDrawing(el.querySelector(".drawing"), ACTION_DRAWING[group]());
+    setText(el.querySelector("b"), title);
+    setText(el.querySelector("p"), line);
+  },
+
+  openGroup(el, { group, title, line }) {
+    setDrawing(el.querySelector(".drawing"), groupDrawing(group));
+    setText(el.querySelector("b"), title);
+    setText(el.querySelector("p"), line);
+  },
+
+  filter(el, { title, value }) {
+    setText(el.querySelector("small"), title);
+    setText(el.querySelector("b"), value);
+    setLabel(el, `${title}: ${value}`);
+  },
+
+  /** A line in a menu or in Settings: a group, something to tick, or a value to change. */
+  row(el, { title, value, group, ticked, adjust }) {
+    const [icon, name, tick, choice] = el.firstElementChild.children;
+    icon.hidden = !group;
+    if (group) {
+      setGroupColour(icon, group);
+      setDrawing(icon, groupIcon(group));
+    }
+    setText(name, title);
+    tick.hidden = ticked === undefined;
+    setDrawing(tick, ticked ? CHECK : "");
+    choice.hidden = value === undefined;
+    choice.classList.toggle("plain", !adjust);
+    setText(choice.children[1], value || "");
+    setLabel(el, value ? `${title}: ${value}` : title);
+  },
+};

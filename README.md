@@ -328,11 +328,12 @@ vdf.py          Valve KeyValues parser
 winpath.py      Windows/WSL path translation
 winshell.py     PowerShell bridge
 web/            index.html, app.js, review.html, review.js, style.css
-web/new/        the new page, so far a test page for its pictures at /new
+web/new/        the new page, still being built, at /new
 tests/          unittest suite, no external dependencies
 data/           generated: library.json, overrides.json, art/, tokens (gitignored)
 ```
 
 ## License
 
-GPL-3.0. See [LICENSE](LICENSE).
+GPL-3.0. See [LICENSE](LICENSE). The Archivo font in `web/new/fonts/` is under the SIL Open Font
+License, see [OFL.txt](web/new/fonts/OFL.txt).

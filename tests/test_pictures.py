@@ -426,9 +426,12 @@ class RouteTest(PicturesCase):
         for query in ("id=steam:7&kind=cover", "id=nope&kind=cover", "id=steam:7&kind=../x", ""):
             self.assertEqual(self.ask("GET", "/api/picture?" + query)[0], 404)
 
-    def test_the_test_page_and_its_worker_are_served_as_what_they_are(self):
-        status, body, headers = self.ask("GET", "/new")
-        self.assertEqual((status, headers["Content-Type"]), (200, "text/html"))
+    def test_the_new_page_and_its_parts_are_served_as_what_they_are(self):
+        for page in ("/new", "/new/pictures.html"):
+            status, body, headers = self.ask("GET", page)
+            self.assertEqual((status, headers["Content-Type"]), (200, "text/html"))
+        self.assertEqual(self.ask("GET", "/new/fonts/archivo.woff2")[2]["Content-Type"],
+                         "font/woff2")
         self.assertEqual(self.ask("GET", "/new/picture-worker.js")[2]["Content-Type"],
                          "text/javascript")
 
