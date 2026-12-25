@@ -34,7 +34,7 @@ OWNED_SCANNERS = [
 
 # Raised when records gain fields the UI needs, so a library saved by an older version is
 # scanned again instead of being shown half empty.
-SCHEMA = 2
+SCHEMA = 3
 
 
 def collect(cfg, verbose=False):
@@ -253,6 +253,8 @@ def apply_overrides(games, overrides):
                       f"{rule['steam_appid']!r} is not a number — ignoring")
         if rule.get("art"):
             game["art_override"] = rule["art"]
+        if rule.get("logo") is False:
+            game["no_logo"] = True   # Steam's logo is wrong; write the name instead
         if rule.get("companions"):
             # Ids of other library entries to start alongside this one. One level only --
             # a companion's own companions are never followed, which is also what makes a
@@ -319,7 +321,7 @@ def carry_moved(games, overrides, played_ids):
         before = before if isinstance(before, dict) else {}
         rule = overrides.get(new["id"])
         rule = dict(rule) if isinstance(rule, dict) else {}
-        for field in ("name", "steam_appid", "art", "hidden", "companions"):
+        for field in ("name", "steam_appid", "art", "logo", "hidden", "companions"):
             if field in before:
                 rule.setdefault(field, before[field])
         if before.get("exe") and "exe" not in rule:
@@ -367,8 +369,8 @@ def restore(game):
     if "found_name" in game:
         game["name"] = game["found_name"]
         game["steam_appid"] = game["found_appid"]
-    for derived in ("hidden", "art_override", "companions", "type", "groups", "match",
-                    "store_title", "covers"):
+    for derived in ("hidden", "art_override", "no_logo", "companions", "type", "groups",
+                    "match", "store_title", "covers", "heroes"):
         game.pop(derived, None)
 
 
@@ -406,6 +408,8 @@ def enrich(games, overrides):
         known = details.get(game.get("steam_appid")) or {}
         if known.get("covers"):
             game["covers"] = known["covers"]
+        if known.get("heroes"):
+            game["heroes"] = known["heroes"]
         if known.get("title"):
             game["store_title"] = known["title"]
 

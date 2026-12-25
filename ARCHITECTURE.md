@@ -137,6 +137,40 @@ A game with no cover gets a generated full-bleed 2:3 card tinted from its icon's
 colour, kept off both ends of the luminance range so near-black and near-white icons do
 not produce flat grey cards.
 
+## Prepared pictures (`pictures.py`, `web/new/`)
+
+The new page needs a small cover, a wide scene, a trimmed logo and a page colour for every
+installed game. The standard library cannot resize an image, so the work is split. The server
+finds the originals, a worker in the page prepares them, and the server checks and stores the
+results in `data/pictures/`. `/new` is a plain test page that shows them all.
+
+A worker, rather than PowerShell's imaging, because the browser already scales well, writes WebP
+and runs on every system the tests run on. It draws on the processor (`willReadFrequently`), so it
+does not compete with the page's own animation for the graphics card.
+
+- **The server decides what is due.** `stamp` hashes everything a picture could be made from, plus
+  `RECIPE`. A picture is due when its stamp is out of date, so a second start prepares nothing.
+  Raise `RECIPE` when the worker's output changes. An upload names the stamp it was made from, and
+  an outdated one gets a 409.
+- **Stand-ins are looked for again after a week.** A failed request is never stored as "no art":
+  `storeinfo.download` returns None only when the server said there is no such file, and raises
+  `Unreachable` otherwise.
+- **A newer Steam logo has a hash in its address.** Steam's disk cache uses the same hash as a
+  folder name, which is how the double-size logo is found. `GetItems` does not give logos.
+- **`msstore.py` never searches by name.** It has a short fixed list of products, and finds Xbox
+  games by their package name. A wrong picture is worse than none.
+- **A logo is used only when it can be read on the dark page.** At least 80% of its width must have
+  something at 3:1 contrast, its brightest quarter must reach 4:1, and it must not be a full photo.
+  Average darkness does not work as a rule, because the soft shadow around a good logo counts as
+  dark. `"logo": false` in a game's rule covers what no rule can see, such as a logo that reads as
+  another name.
+- **Uploads are the only route that writes files from request data.** `POST /api/picture` passes
+  `_guard`, then `pictures.keep` checks a known game id, one of three kinds, strict base64, a whole
+  still WebP of the agreed size, and facts that are numbers in range. File names are a hash of the
+  game id plus the kind, so nothing in a request can choose one.
+- **A body over the limit gets a 413 and a closed connection.** Left unread on a kept-alive
+  connection, its bytes would be taken for the next request.
+
 ## Playtime (`playtime.py`, `processes.py`, `steamhours.py`)
 
 The tracker looks at everything that is running, so it no longer matters who started a game.

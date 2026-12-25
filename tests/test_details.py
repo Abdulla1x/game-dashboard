@@ -61,7 +61,9 @@ class FakeSteam:
                 "tagids": [TAGS.index(t) + 1 for t in tags],
                 "assets": {"asset_url_format": f"steam/apps/{appid}/${{FILENAME}}?t=1",
                            "library_capsule": "abc/library_capsule.jpg",
-                           "library_capsule_2x": "abc/library_capsule_2x.jpg"}}
+                           "library_capsule_2x": "abc/library_capsule_2x.jpg",
+                           "library_hero": "abc/library_hero.jpg",
+                           "library_hero_2x": "abc/library_hero_2x.jpg"}}
 
 
 class DetailsCase(unittest.TestCase):
@@ -254,6 +256,15 @@ class CacheTest(DetailsCase):
         self.assertNotIn("match", game)
         self.steam.down = False
         self.assertEqual(self.enrich(self.game("Deep Sea"))[0]["steam_appid"], 11)
+
+    def test_an_answer_from_before_wide_art_was_kept_is_asked_for_again(self):
+        storeinfo.items([11])
+        old = config.read_json(storeinfo.ITEMS_JSON, {})
+        del old["11"]["heroes"]
+        config.write_json(storeinfo.ITEMS_JSON, old)
+        heroes = storeinfo.items([11])[11]["heroes"]
+        self.assertEqual([h.split("/")[-1] for h in heroes],
+                         ["library_hero_2x.jpg?t=1", "library_hero.jpg?t=1"])
 
     def test_a_failed_refresh_keeps_what_was_known(self):
         storeinfo.items([11])

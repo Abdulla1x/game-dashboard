@@ -28,11 +28,18 @@ import detect
 import exefind
 import groups
 import launch as launcher
+import pictures
 import playtime
 import scan
 import steamhours
+import storeinfo
 import winpath
 from scanners import shortcuts as shortcut_scanner
+
+# Windows takes these from the registry, where another program may have changed them, and a
+# browser refuses to run a worker that arrives as plain text.
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("image/webp", ".webp")
 
 STATE = {
     "library": {"games": [], "generated": 0},
@@ -110,6 +117,7 @@ def games_payload():
             "running": game["id"] in active,
             "art_kind": art_kind,
             "art_version": art_version,
+            "pictures": pictures.state(game, STATE["cfg"]),
             "playtime_seconds": played,
             "last_played": last_played,
         })
@@ -844,11 +852,20 @@ class Handler(BaseHTTPRequestHandler):
 
     _MAX_BODY = 1 << 20
 
+    def _too_large(self):
+        """Refuse an oversized body, which is never read. See _refuse for why that closes."""
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if 0 <= length <= self._MAX_BODY:
+            return False
+        self._refuse(413, "request is too large")
+        return True
+
     def _body_json(self):
         try:
             length = int(self.headers.get("Content-Length") or 0)
-            if length > self._MAX_BODY:
-                return {}
             payload = json.loads(self.rfile.read(length) or b"{}")
         except (ValueError, OSError):
             return {}
@@ -867,11 +884,20 @@ class Handler(BaseHTTPRequestHandler):
         if route in ("/", "/index.html"):
             return self._send_file(os.path.join(config.WEB_DIR, "index.html"))
 
+        if route == "/new":
+            return self._send_file(os.path.join(config.WEB_DIR, "new", "index.html"))
+
         if route == "/api/games":
             return self._send(200, games_payload())
 
         if route == "/api/art":
             return self._art(query.get("id", [""])[0], query.get("v", ["0-"])[0])
+
+        if route == "/api/picture":
+            return self._picture(*(query.get(k, [""])[0] for k in ("id", "kind", "v")))
+
+        if route == "/api/picture/source":
+            return self._picture_source(query.get("id", [""])[0], query.get("kind", [""])[0])
 
         if route == "/api/candidates":
             return self._candidates(query.get("id", [""])[0])
@@ -896,7 +922,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._send_file(target, cache=True, extra={"Cache-Control": "no-cache"})
 
     def do_POST(self):
-        if not self._guard():
+        if not self._guard() or self._too_large():
             return None
         route = posixpath.normpath(urlparse(self.path).path)
         payload = self._body_json()
@@ -919,6 +945,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._apps_remove(payload)
         if route == "/api/settings":
             return self._settings(payload)
+        if route == "/api/picture":
+            return self._keep_picture(payload)
         return self._send(404, {"error": "unknown endpoint"})
 
     # -- handlers --
@@ -978,6 +1006,50 @@ class Handler(BaseHTTPRequestHandler):
             200, art.placeholder_svg(game["name"]), "image/svg+xml",
             {"Cache-Control": "no-cache", "X-Art-Kind": kind},
         )
+
+    def _picture(self, game_id, kind, version):
+        """A prepared picture, or the wide art, which is shown as it came."""
+        path = None
+        if find_game(game_id) and kind in pictures.KINDS + ("wide",):
+            path, current = pictures.find(game_id, kind)
+        if not path:
+            return self._send(404, {"error": "no such picture"})
+        # The version is a hash of the bytes, so the matching address never changes.
+        cache = ("public, max-age=31536000, immutable" if version == current else "no-cache")
+        return self._send_file(path, cache=True, extra={
+            "Cache-Control": cache, "X-Content-Type-Options": "nosniff"})
+
+    def _picture_source(self, game_id, kind):
+        """The original the page prepares a picture from. Empty when there is none."""
+        game = find_game(game_id)
+        if not game or kind not in pictures.KINDS:
+            return self._send(404, {"error": "no such picture"})
+        try:
+            payload, via, made_from = pictures.source(game, STATE["cfg"], kind)
+        except storeinfo.Unreachable as exc:
+            print(f"[pictures] {game['name']}: {exc}")
+            return self._send(503, {"error": "could not reach the store"})
+        headers = {"X-Picture-Via": via, "X-Picture-From": made_from,
+                   "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+        if not payload:
+            return self._send(200, b"", "text/plain", headers)
+        return self._send(200, payload, pictures.sniff(payload)[1], headers)
+
+    def _keep_picture(self, payload):
+        """Store a picture the page prepared.
+
+        Like _override, only for a game that exists. Everything else about the request is
+        checked in pictures.keep, and nothing in it ever becomes part of a file name.
+        """
+        game_id = payload.get("id")
+        game = find_game(game_id) if isinstance(game_id, str) else None
+        if not game:
+            return self._send(404, {"error": "no such game"})
+        try:
+            pictures.keep(game, STATE["cfg"], payload)
+        except pictures.Refused as exc:
+            return self._send(exc.status, {"error": str(exc)})
+        return self._send(200, {"ok": True, "pictures": pictures.state(game, STATE["cfg"])})
 
     def _candidates(self, game_id):
         game = find_game(game_id)
@@ -1143,6 +1215,7 @@ class Handler(BaseHTTPRequestHandler):
         # playtime.json keeps its entry on purpose: the id is a deterministic slug of the
         # name, so re-adding the same app gets its history back.
         art.forget(game_id)
+        pictures.forget(game_id)
         return self._send(200, {"ok": True, "removed": game_id})
 
     def _override(self, payload):

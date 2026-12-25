@@ -108,6 +108,10 @@ Nothing is smaller than 21 on the desk or 26 on the couch, measured in real pixe
 1920 wide. Use a game's logo as its title where there is one that reads well on dark, and text
 otherwise. Titles may wrap; names under covers are cut with an ellipsis.
 
+**A logo reads well** when at least 80% of its width has something at 3:1 contrast on the page, its
+brightest quarter reaches 4:1, and it is not a full photo. The dashboard measures this itself. It
+measures on dark, so a logo over light art still needs the dark shade behind it.
+
 ## Sizes
 
 The window is scaled to fit the layout: `min(width / W, height / minH)`.
@@ -148,6 +152,17 @@ is remembered for that screen size, rounded to 20 pixels because display scaling
 | Scene on a group tile | 680 x 472, or 520 x 636 on "Open group" | 1152 x 648 |
 | Logo | About 1100 wide, more for very long ones | Up to 1280 wide, trimmed |
 | Wide art | 1600 x 900 tile, 2040 x 2160 page | The largest there is, 3840 x 1240 on Steam |
+
+**When something is missing**
+
+| Missing | Shown instead |
+|---|---|
+| Logo, or one that does not read well | The game's name as text |
+| Wide art | The cover, blurred across the scene, with the sharp cover melting in on the right |
+| Cover | The game's icon and name on the icon's colour |
+| Cover and wide art | A scene in the icon's colour, with the icon on the right |
+
+A scene made from a cover or an icon is never used on a group tile.
 
 ## Corners, depth and edges
 
