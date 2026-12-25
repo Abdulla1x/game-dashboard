@@ -96,7 +96,7 @@ const NAME_FRAME = `<div class="shade"></div><div class="panel"><h2></h2>
 
 function keys(view) {
   const { layout } = size;
-  const { typing, asks, note, atSide } = view;
+  const { typing, asks, note, atSide, secret } = view;
   const top = asks ? FIELD + (note ? NOTE : 0) : 0;
   view.ownWidth = 10 * pitch() - 8 + 2 * EDGE;
   view.ownMargin = EDGE;
@@ -109,7 +109,8 @@ function keys(view) {
   });
   if (asks) {
     view.el.querySelector("h2").textContent = asks;
-    view.el.querySelector(".field span").textContent = typing.text;
+    view.el.querySelector(".field span").textContent = secret
+      ? "•".repeat([...typing.text].length) : typing.text;
     view.el.querySelector("p").textContent = note;
   }
 
@@ -154,12 +155,12 @@ export function openKeys(about) {
 
 /**
  * Ask for a name. `save` gets the text and answers with what to do once the question is closed,
- * or with nothing when the name was refused. `note` is a line of help.
+ * or with nothing when the name was refused. `note` is a line of help. `secret` shows dots.
  */
-export function askName(question, text, save, { longest = LONGEST, note = "" } = {}) {
+export function askName(question, text, save, { longest = LONGEST, note = "", secret = false } = {}) {
   let saving = false;
   const view = keysView(null, {
-    asks: question, note,
+    asks: question, note, secret,
     async save() {
       if (saving) return;
       saving = true;

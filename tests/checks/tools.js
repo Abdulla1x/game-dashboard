@@ -8,7 +8,7 @@ import { openAddGames, openEditGroups } from "/new/group-screens.js";
 import { gameOf, library } from "/new/library.js";
 import { update } from "/new/main.js";
 import {
-  goHome, openAll, openBoard, openGame, openGroup, openSettings, topView,
+  goHome, openAll, openBoard, openFolders, openGame, openGroup, openSettings, topView,
 } from "/new/navigate.js";
 import { openPick } from "/new/pick.js";
 import { showFilter } from "/new/screens.js";
@@ -35,9 +35,18 @@ export function type(text) {
   for (const letter of text) press(letter);
 }
 
-/** Wait until something is so, for at most two seconds. */
+const warnings = [];
+const { warn } = console;
+console.warn = (...words) => { warnings.push(words.map((w) => w?.stack || w).join(" ")); warn(...words); };
+
+/** Wait until something is so. A check that would wait for ever says what for. */
 export async function until(condition) {
-  for (let i = 0; i < 80 && !condition(); i += 1) await wait(25);
+  const end = performance.now() + 10_000;
+  while (!condition()) {
+    if (performance.now() > end) throw Error(`waited in vain for ${condition}, on ${topView().name}, last message: "${
+        document.getElementById("message").textContent}", warnings: ${warnings.join("; ") || "none"}`);
+    await wait(25);
+  }
 }
 
 /** Once everything is saved: does the server have what the page shows? */
@@ -84,6 +93,18 @@ export const SCREENS = {
   "name a group": () => { goHome(); askName("Name the new group", "x", () => {}); },
   menu: () => { openAll(); showFilter(topView()); },
   settings: () => { goHome(); openSettings(); },
+  "game folders": async () => {
+    goHome();
+    openFolders();
+    await until(() => topView().tiles.size > 2);
+  },
+  "a new key": async () => {
+    goHome();
+    openSettings();
+    await until(() => topView().tiles.get("setting:port").value !== "…");
+    topView().goTo("setting:steamgriddb_key");
+    press("Enter");
+  },
   "a game with a logo": () => gamePage(5),
   "a game with a name": () => gamePage(8),
   "play status": () => under(5, openStatus),

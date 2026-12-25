@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import threading
+import time
 
 import winpath
 
@@ -21,6 +22,10 @@ CONFIG_JSON = os.path.join(ROOT, "config.json")
 # Held from reading overrides.json until it is written back. Without it, two quick changes, or
 # one during a scan, would each save their own copy and the first one would be lost.
 OVERRIDES_LOCK = threading.RLock()
+
+# Windows does not replace a file that is open, and does not open one that is being replaced.
+# A scan that read config.json at that moment went on with the default settings.
+_files = threading.RLock()
 
 DEFAULTS = {
     "port": 8777,
@@ -88,7 +93,7 @@ def load():
     cfg = dict(DEFAULTS)
     if os.path.exists(CONFIG_JSON):
         try:
-            with open(CONFIG_JSON, "r", encoding="utf-8") as fh:
+            with _files, open(CONFIG_JSON, "r", encoding="utf-8") as fh:
                 loaded = json.load(fh)
             # A top-level list or number would make cfg.update raise TypeError and take
             # the server down before it binds. It is a hand-edited file, and now also a
@@ -105,18 +110,26 @@ def load():
 
 def read_json(path, fallback):
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with _files, open(path, "r", encoding="utf-8") as fh:
             return json.load(fh)
     except (OSError, ValueError):
         return fallback
 
 
 def write_json(path, payload):
+    text = json.dumps(payload, indent=2, ensure_ascii=False)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(payload, fh, indent=2, ensure_ascii=False)
-    os.replace(tmp, path)
+    with _files:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        for wait in (0.02, 0.1, 0.5, None):
+            try:
+                return os.replace(tmp, path)
+            except PermissionError:   # a virus scanner is looking at it
+                if wait is None:
+                    raise
+                time.sleep(wait)
 
 
 def safe_console():

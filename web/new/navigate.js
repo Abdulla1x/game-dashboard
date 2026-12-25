@@ -11,7 +11,7 @@ import { detailsOf, gameOf, library, shownGroups } from "./library.js";
 import { closeBack, isLeaving, openFrom } from "./motion.js";
 import { dealAhead } from "./pick.js";
 import { all, hiddenGames, home, letters } from "./screens.js";
-import { settings } from "./settings-screens.js";
+import { folders, loadSettings, lookForFolders, settings } from "./settings-screens.js";
 import { choose as chooseSize, clamp, fit, size } from "./sizes.js";
 import { play, volumeChanged } from "./sounds.js";
 
@@ -173,6 +173,14 @@ export function openSettings() {
   }
   while (topView().overlay) back();
   open(new View("settings", settings));
+  loadSettings();
+}
+
+export function openFolders() {
+  const view = new View("folders", folders);
+  open(view);
+  loadSettings();
+  lookForFolders(view);
 }
 
 export function openHidden() {
@@ -261,8 +269,14 @@ export function toggleFullScreen() {
 }
 
 document.addEventListener("fullscreenchange", () => {
-  if (topView().name === "settings") topView().layOut();
+  settingsChanged();
 });
+
+/** Something these screens show changed that is not in the library. */
+export function settingsChanged() {
+  visibleViews().filter(({ name }) => ["settings", "folders", "menu"].includes(name))
+    .forEach((view) => view.layOut());
+}
 
 // -- when the window or the library changes -------------------------------
 
@@ -304,6 +318,8 @@ export function homeChanged() { homeView.laidOut = ""; }
 /** Lay out again after the library changed. Hidden screens follow when there is time. */
 export function libraryChanged() {
   closeGone();
+  // The first games are here: start on them, and not beside the button that is gone.
+  if (library.games.length && homeView.tiles.has("welcome:folders")) homeView.restart();
   visibleViews().forEach((view) => view.refresh());
   drawBar();
   prepareHidden();

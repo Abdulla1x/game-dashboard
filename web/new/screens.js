@@ -6,10 +6,11 @@ import {
   countOf, filterGroups, gamesOf, groupColour, groupName, hours, library, recentGames,
   shelfGroups, sizeOf, sourceName, statusOf,
 } from "./library.js";
+import { startWork } from "./changes.js";
 import { openMenu } from "./menus.js";
 import { openPick, pickFrom } from "./pick.js";
 import {
-  back, openAll, openGame, openGroup,
+  back, openAll, openFolders, openGame, openGroup,
 } from "./navigate.js";
 import { openAddGames } from "./group-screens.js";
 import { LARGE, chosen, clamp, size } from "./sizes.js";
@@ -105,9 +106,35 @@ function blocks(view) {
   return layout.top + height + 48;
 }
 
+/** Nothing to show yet: the first start, or no folder that holds a game. */
+function welcome(view) {
+  const { layout, margin } = size;
+  if (!library.loaded) {
+    title(view, "Game library", "Loading");
+    return;
+  }
+  const [heading, text] = library.scanning
+    ? ["Looking for games", "The first time this can take a few minutes. They appear here by themselves."]
+    : ["No games yet", "Steam, Epic, Xbox and Riot games are found by themselves. For any other games, "
+      + "say which folders they are in."];
+  title(view, heading);
+  const top = layout.top + layout.title;
+  view.band(top, 0, { key: "words", html: `<p class="words">${text}</p>` });
+  if (library.scanning) return;
+  const band = view.band(top + 130, layout.row, { key: "welcome", toTop: true });
+  [
+    ["folders", "Choose game folders", openFolders, true],
+    ["again", "Look again", () => { play("open"); startWork("rescan"); }],
+  ].forEach(([key, name, press, main], i) => {
+    view.add(band, `welcome:${key}`, "command", margin + i * (layout.start + 20), layout.start,
+      { title: name, look: name, main, press });
+  });
+  view.first = "welcome:folders";
+}
+
 export function home(view) {
   if (!library.games.length) {
-    title(view, "Game library", library.loaded ? "No games found yet" : "Loading");
+    welcome(view);
     return;
   }
   const { cover: tile, shelf } = size.layout;

@@ -1,6 +1,6 @@
 // Starting a game: the screen that says so, and what is shown when it did not work.
 
-import { ask } from "./ask.js";
+import { ask, sentence } from "./ask.js";
 import { message } from "./bar.js";
 import { View } from "./engine.js";
 import { openPrograms } from "./game-actions.js";
@@ -48,12 +48,6 @@ function say(view, state, line) {
   Object.assign(view, { state, line });
   if (isOpen(view)) view.layOut();
 }
-
-/** The server writes its errors for the middle of a line. */
-const sentence = (text) => {
-  const said = text.startsWith("needs ") ? `It ${text}` : text[0].toUpperCase() + text.slice(1);
-  return /[.!?]$/.test(said) ? said : `${said}.`;
-};
 
 async function attempt(view) {
   const began = performance.now();

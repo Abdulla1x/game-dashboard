@@ -5,6 +5,7 @@
     { name, mood, colour, hidden }. Everywhere else a group is just its name. */
 export const library = {
   games: [], groups: [], version: 0, loaded: false,
+  scanning: false, sizing: false, scanned: 0,   // what the server is doing, and its last scan
   hidden: [],   // games that are here but taken out of the library, for the list in Settings
   apps: [],     // everything that can start together with a game: { id, name, type, hidden }
 };
@@ -20,14 +21,15 @@ export function takeAnswer(next) {
   const shown = answer.games.filter((g) => g.pictures).map(visibleParts);
   const apps = answer.games.filter((g) => g.installed)
     .map(({ id, name, type, hidden }) => ({ id, name, type, hidden: Boolean(hidden) }));
-  const text = JSON.stringify([answer.group_details, shown, apps]);
+  const { scanning = false, sizing = false, generated: scanned = 0 } = answer;
+  const text = JSON.stringify([answer.group_details, shown, apps, scanning, sizing, scanned]);
   if (text === shownBefore) return false;
   shownBefore = text;
 
   const sorted = shown.map(withSorting).sort((a, b) => sorter.compare(a.name, b.name));
   library.games = sorted.filter((g) => !g.hidden);
   library.hidden = sorted.filter((g) => g.hidden);
-  library.apps = apps;
+  Object.assign(library, { apps, scanning, sizing, scanned });
   library.games.forEach((game, i) => { game.place = i; });
   library.groups = answer.group_details || [];
   library.version += 1;
@@ -203,12 +205,13 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "21 Aug", or "21 Aug 2024" when it was another year. */
-export function lastPlayed(game) {
-  if (!game.last) return "";
-  const day = new Date(game.last * 1000);
+export function dayOf(seconds) {
+  const day = new Date(seconds * 1000);
   const year = day.getFullYear() === new Date().getFullYear() ? "" : ` ${day.getFullYear()}`;
   return `${day.getDate()} ${MONTHS[day.getMonth()]}${year}`;
 }
+
+export const lastPlayed = (game) => (game.last ? dayOf(game.last) : "");
 
 /** "12.5 hours", or "" for less than six minutes. */
 export function hours(game) {

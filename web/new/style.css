@@ -81,7 +81,7 @@ img { display: block; }
 
 .view { position: absolute; inset: 0 0 var(--bar); overflow: hidden; contain: strict; }
 .view.off { content-visibility: hidden; visibility: hidden; pointer-events: none; }
-.view-home, .view-all, .view-settings, .view-group, .view-board, .view-search, .view-add, .view-edit, .view-hidden { mask: linear-gradient(0deg, #0000, #000 30px); }
+.view-home, .view-all, .view-settings, .view-group, .view-board, .view-search, .view-add, .view-edit, .view-hidden, .view-folders { mask: linear-gradient(0deg, #0000, #000 30px); }
 
 .world {
   position: absolute;
@@ -163,6 +163,8 @@ img { display: block; }
 [data-view="couch"] .heading.large { font-size: 64px; }
 .heading.large .group-icon { font-size: 68px; }
 [data-view="couch"] .heading.large .group-icon { font-size: 60px; }
+
+.words { position: absolute; left: var(--margin); width: 1300px; color: var(--quiet); font-size: calc(30px * var(--read)); }
 
 .arrows {
   position: absolute;
@@ -462,6 +464,7 @@ img { display: block; }
   font-size: 28px;
 }
 .row .plain button { visibility: hidden; }
+.view-folders .row u { min-width: calc(330px * var(--read)); }   /* so the ticks stand under each other */
 
 .button .face {
   display: grid;

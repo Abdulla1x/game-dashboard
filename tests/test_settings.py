@@ -7,11 +7,15 @@ line, so they are asserted rather than trusted.
 
 import os
 import sys
+import shutil
 import tempfile
+import threading
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import config  # noqa: E402
 import server  # noqa: E402
 
 
@@ -72,6 +76,94 @@ class ScalarValidatorTest(unittest.TestCase):
         self.assertTrue(server._v_bool(True, "include_owned"))
         with self.assertRaises(server.Invalid):
             server._v_bool("yes", "include_owned")
+
+
+class SavingTest(unittest.TestCase):
+    """config.json and scans, in a temporary folder with a scan that waits to be let go."""
+
+    def setUp(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        self.path = os.path.join(folder, "config.json")
+        self.seen, self.started, self.go_on = [], threading.Semaphore(0), threading.Semaphore(0)
+
+        def run():
+            self.seen.append(config.load()["scan_roots"])
+            self.started.release()
+            self.go_on.acquire(timeout=10)
+            if self.seen[-1] == ["E:\\Broken"]:
+                raise OSError("a drive went away")
+            return {"schema": server.scan.SCHEMA, "games": [], "generated": len(self.seen)}
+
+        for patch in (
+                mock.patch.object(config, "CONFIG_JSON", self.path),
+                mock.patch.object(config, "LIBRARY_JSON", os.path.join(folder, "library.json")),
+                mock.patch.object(config, "OVERRIDES_JSON", os.path.join(folder, "overrides.json")),
+                mock.patch.object(server.scan, "run", run),
+                mock.patch.dict(server.STATE, {"scanning": False, "again": False, "library": {}})):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def done(self):
+        for _ in range(500):
+            if not server.STATE["scanning"]:
+                return True
+            threading.Event().wait(0.01)
+        return False
+
+    def change(self, folder):
+        self.assertIsNone(server.write_settings({"scan_roots": [folder]})[1])
+        server.start_scan()
+
+    def test_a_change_during_a_scan_is_scanned_after_it(self):
+        self.change("D:\\One")
+        self.assertTrue(self.started.acquire(timeout=5))
+        self.change("D:\\Two")
+        self.change("D:\\Three")
+        self.assertEqual(len(self.seen), 1)   # never two at once
+        self.go_on.release(2)
+        self.assertTrue(self.done())
+        self.assertEqual(self.seen, [["D:\\One"], ["D:\\Three"]])
+        self.assertEqual(server.STATE["library"]["generated"], 2)
+
+    def test_a_scan_that_fails_does_not_block_the_next(self):
+        self.go_on.release(2)
+        with mock.patch("threading.excepthook"):
+            self.change("E:\\Broken")
+            self.assertTrue(self.done())
+        self.change("D:\\One")
+        self.assertTrue(self.done())
+        self.assertEqual(self.seen[-1], ["D:\\One"])
+
+    def test_reading_while_writing_never_gives_the_defaults(self):
+        config.write_json(self.path, {"scan_roots": ["D:\\One"]})
+        stop = threading.Event()
+        problems = []
+
+        def write():
+            while not stop.is_set():
+                try:
+                    config.write_json(self.path, {"scan_roots": ["D:\\One"]})
+                except OSError as exc:
+                    problems.append(exc)
+
+        writer = threading.Thread(target=write)
+        writer.start()
+        read = [config.load()["scan_roots"] for _ in range(500)]
+        stop.set()
+        writer.join()
+        self.assertEqual([r for r in read if r != ["D:\\One"]], [])
+        self.assertEqual(problems, [])
+
+    def test_a_mistake_in_config_json_does_not_cost_the_keys(self):
+        broken = '{"steam_api_key": "abc" "port": 8777}'
+        with open(self.path, "w", encoding="utf-8") as fh:
+            fh.write(broken)
+        result, error = server.write_settings({"browser": "edge"})
+        self.assertIsNone(result)
+        self.assertIn("mistake", error)
+        with open(self.path, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), broken)
 
 
 class ExeOverrideTest(unittest.TestCase):

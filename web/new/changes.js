@@ -1,7 +1,7 @@
 // Every change to a game or a group: shown at once, then saved. One request at a time and in
 // order, so the server ends up with what is on the screen.
 
-import { ask } from "./ask.js";
+import { ask, sentence } from "./ask.js";
 import { message } from "./bar.js";
 import { changeAnswer, detailsOf, library } from "./library.js";
 import { groupRenamed, libraryChanged } from "./navigate.js";
@@ -30,7 +30,7 @@ function save(route, body) {
   made += 1;
   const request = queue.then(async () => {
     const { said, problem } = await ask(route, body);
-    if (!said) message(problem.replace(/^(The dashboard is not answering)\.$/, "$1, so that was not saved."));
+    if (!said) message(sentence(problem).replace(/^(The dashboard is not answering)\.$/, "$1, so that was not saved."));
     return said || null;
   }).finally(() => { saving -= 1; });
   queue = request;
@@ -84,6 +84,21 @@ export function putInGroup(ids, group, on) {
     return { groups: on ? inOrder([...others, group]) : others };
   };
   return showAndSave(editGames(ids, change), "/api/games", { ids, [on ? "add" : "remove"]: [group] });
+}
+
+// -- the library as a whole -------------------------------------------------
+
+/** Settings that decide what is found: folders, accounts and keys. The server scans after most
+    of them. Returns its answer, or null when it refused. */
+export async function saveSettings(fields) {
+  const said = await save("/api/settings", fields);
+  if (said) await whenLost();
+  return said;
+}
+
+/** "rescan" looks for games again, "sizes" measures folders. Both go on in the background. */
+export async function startWork(name) {
+  if (await save(`/api/${name}`, {})) await whenLost();
 }
 
 // -- groups ---------------------------------------------------------------

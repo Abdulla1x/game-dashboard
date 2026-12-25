@@ -52,6 +52,11 @@ export function untidy() {
       found.push(`cut off: ${face.textContent.trim().slice(0, 30)}`);
     }
   }
+  for (const name of document.querySelectorAll(".view-settings .row b")) {
+    if (name.checkVisibility({ visibilityProperty: true }) && name.scrollWidth > name.clientWidth + 1) {
+      found.push(`cut short: ${name.textContent}`);
+    }
+  }
   // The text of a group tile grows upwards, which the browser does not count as too much.
   for (const face of document.querySelectorAll(".group .face")) {
     if (!face.checkVisibility({ visibilityProperty: true })) continue;
@@ -450,7 +455,7 @@ export async function updates() {
   let saved;
   await change((games) => { saved = games.splice(0); });
   press("ArrowDown");
-  out.empty = view.tiles.size === 0 && document.querySelector(".heading").textContent !== "";
+  out.empty = view.tiles.size === 2 && document.querySelector(".heading").textContent !== "";
   await change((games) => games.push(...saved));
   press("ArrowDown");
   out.fullAgain = view.tiles.size > 100 && Boolean(view.selected);

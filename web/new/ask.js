@@ -16,3 +16,16 @@ export async function ask(route, body, options = {}) {
   }
   return { problem };
 }
+
+// What the server calls things, at the start of its errors.
+const WORDS = {
+  steam_api_key: "the Steam key", steamgriddb_key: "the SteamGridDB key", steam_id: "the Steam ID",
+  scan_roots: "the folder", extra_game_dirs: "the folder", port: "the port", target: "the path or link",
+  steam_appid: "the app ID", name: "the name", arguments: "the arguments", needs: "it needs",
+};
+
+/** An error of the server as a sentence. It writes them for the middle of a line. */
+export function sentence(text) {
+  const said = text.replace(/^\w+/, (first) => WORDS[first] || first);
+  return `${said[0].toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? "" : "."}`;
+}

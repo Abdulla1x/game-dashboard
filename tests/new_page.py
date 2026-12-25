@@ -106,7 +106,7 @@ def fake_scan(count):
         time.sleep(0.5)
         games = library(count)
         if any(folder.endswith("New") for folder in folders):
-            games.append({**games[0], "id": "folder:T--9000", "name": "Found by scanning"})
+            games.append({**library(1)[0], "id": "folder:T--9000", "name": "Found by scanning"})
         overrides = server.config.read_json(server.config.OVERRIDES_JSON, {})
         return {"schema": server.scan.SCHEMA, "generated": int(time.time()),
                 "games": server.scan.apply_overrides(games, overrides)}
