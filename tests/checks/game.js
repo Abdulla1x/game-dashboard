@@ -45,7 +45,7 @@ export async function gamePage() {
   animation.currentTime = 0;
   const art = view.el.querySelector(".art");
   const box = art.getBoundingClientRect();
-  const [top, side] = getComputedStyle(art).clipPath.match(/[\d.]+/g).map(Number);
+  const [top, side] = getComputedStyle(art).clipPath.match(/[\d.]+(e-?\d+)?/g).map(Number);
   const scale = box.width / art.offsetWidth;
   const from = [box.x + side * scale, box.y + top * scale, box.width - 2 * side * scale,
     box.height - 2 * top * scale];
