@@ -296,7 +296,7 @@ img { display: block; }
   text-wrap: balance;
 }
 .continue p { margin-top: 12px; font-size: 30px; }
-.continue span + span::before {
+.continue span + span::before, .picked span + span::before {
   content: "";
   display: inline-block;
   width: 6px;
@@ -335,6 +335,13 @@ img { display: block; }
 
 .action .face { padding: 26px 28px 22px; }
 .action b { font-size: 42px; line-height: 1.05; }
+.action p {   /* what Pick for me picks from can be long */
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
 .action .drawing > .icon { top: 18px; font-size: 40px; }
 .action .melt, .group .slices + .melt {
   background: linear-gradient(90deg, oklch(.33 var(--strength) var(--hue)) 36%,
@@ -342,7 +349,7 @@ img { display: block; }
 }
 [data-view="couch"] .action .face { padding: 16px 20px 18px; }
 [data-view="couch"] .action b { font-size: 34px; }
-[data-view="couch"] .action p { margin-top: 4px; font-size: 26px; }
+[data-view="couch"] .action p { margin-top: 4px; font-size: 26px; -webkit-line-clamp: 2; }
 [data-view="couch"] .action .drawing > .icon { left: 20px; top: 16px; }
 
 /* On the board the scene fills the right side. The text is on the left. */
@@ -419,7 +426,7 @@ img { display: block; }
   background-color: #ffffff1c;
   white-space: nowrap;
 }
-.filter b { font-weight: 600; }
+.filter b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
 .filter small { color: var(--quiet); font-size: 27px; font-weight: 400; }
 
 .row .face {
@@ -668,6 +675,39 @@ img { display: block; }
 }
 .view-start p { min-height: 1.25em; margin-top: 20px; font-size: 34px; overflow-wrap: anywhere; }
 [data-view="couch"] .view-start .text b { font-size: 72px; }
+
+/* -- pick for me --------------------------------------------------------------- */
+
+.run { position: absolute; inset: 0; overflow: hidden; }
+.strip { position: absolute; will-change: transform; }
+.strip img {
+  position: absolute;
+  left: calc(var(--place) * var(--pitch));
+  width: var(--wide);
+  aspect-ratio: 2 / 3;
+  border-radius: var(--corner);
+  box-shadow: 0 10px 24px -4px #0009;
+  outline: 1.5px solid #ffffff14;   /* keeps a dark cover visible */
+  outline-offset: -1.5px;
+  object-fit: cover;
+}
+.view-pick .filter .face { line-height: 84px; }
+.picked { position: absolute; left: var(--margin); right: var(--margin); text-align: center; }
+.picked b {
+  display: block;
+  overflow: hidden;
+  font-size: 64px;
+  font-weight: 800;
+  font-stretch: 112%;
+  letter-spacing: -.02em;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picked p { margin-top: 8px; color: var(--quiet); font-size: 28px; }
+.picked .long { font-size: 50px; line-height: 1.47; }
+[data-view="couch"] .picked b { font-size: 52px; }
+[data-view="couch"] .picked .long { font-size: 42px; line-height: 1.42; }
 
 /* -- letters beside All games ------------------------------------------------ */
 

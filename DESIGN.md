@@ -89,6 +89,7 @@ tabular.
 | Game page title, when there is no logo | 88, from 37 letters on 72 | 64, from 37 letters on 50 |
 | Screen title | 72 | 64 |
 | Continue playing title, when there is no logo | 64 | 52 |
+| Pick for me, name of the game | 64, from 37 letters on 50 | 52, from 37 letters on 42 |
 | Side menu title | 44 | 44 |
 | Shelf heading | 42 | 38 |
 | Block title (All games, Favourites, Pick for me) | 42 | 34 |
@@ -206,7 +207,7 @@ and Pick for me.
 | Back from a game | 170 ms from wherever it had got to, 120 ms for fades |
 | Side menu | 150 ms, slides in 60 |
 | Start a game | Art widens over 400 ms, `cubic-bezier(.32,.72,0,1)`, text follows after 140 ms |
-| Pick for me | Covers run past for 820 ms, `cubic-bezier(.16,.84,.3,1)`, and slow down on the choice |
+| Pick for me | Nine covers run past for 820 ms, `cubic-bezier(.16,.84,.3,1)`, and slow down on the choice. The others then fade out in 90 ms |
 | Message at the bottom | 160 ms in and out, stays 2.2 s, a long one longer |
 | Pressing with the mouse | The tile gives to .97, the large one to .985, over 120 ms |
 
@@ -220,7 +221,8 @@ and Pick for me.
 
 Made in code from one chord (D major), short and quiet. On at 50% by default, with a volume
 control and an off switch. Sound is never the only signal, and nothing plays before the first
-press. **Moving is silent.**
+press. **Moving is silent**, and so are jumping to the next group or letter and a screen that closes
+by itself. Ticking a game, a group or an app sounds like adding and removing a favourite.
 
 | Sound | Made of |
 |---|---|
@@ -233,7 +235,9 @@ press. **Moving is silent.**
 | Pick for me, chosen | D5, F#5, A5, 30 ms apart |
 
 Volume follows `(percent / 100) ^ 1.6 * 2`, so the lower half of the control stays useful. A
-compressor keeps overlapping sounds even. Skipping Pick for me also silences what it had planned.
+compressor keeps overlapping sounds even. Skipping Pick for me also silences what it had
+planned, with a fade of a few milliseconds, because cutting a tone off clicks. A sound that cannot play
+within 200 ms is dropped.
 
 ## Controls
 
@@ -283,6 +287,18 @@ starts with it, then names containing it. Accents and punctuation are ignored.
 - **What is running** stands on the bar with its time, and comes first on Home. That tile is how a
   controller gets to it. The strip makes room for a long name by dropping the last key hints, and
   gives way to the art on a game's page.
+
+## Pick for me
+
+- It has a screen of its own: the covers run past, and the chosen one stays in the middle with its name, hours
+  and groups. Under it: Play, Pick again, Open its page, Pick from.
+- **Play is selected first.** After Pick again, that button stays selected, so pressing the same key over and over
+  never starts a game.
+- **Pick from** is the whole library, games not played yet, one play status or one group. It is remembered,
+  and the tile on Home says what it is. Choosing one picks again at once.
+- Finished and dropped games only come up when exactly that status was chosen. A running game is left out, and
+  so are the last choices, up to half of the list.
+- Going back from the game's page leads to the choice again.
 
 ## Words
 

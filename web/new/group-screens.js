@@ -5,10 +5,11 @@ import { deleteGroup, hideGroup, makeGroup, moveGroup, putInGroup, renameGroup }
 import { View } from "./engine.js";
 import { ADD, DOWN, EDIT, UP } from "./icons.js";
 import { countOf, detailsOf, gamesOf, groupName, library, shownGroups } from "./library.js";
-import { back, open, openAll, openGroup, openGroupFromBoard } from "./navigate.js";
+import { goBack, open, openAll, openGroup, openGroupFromBoard } from "./navigate.js";
 import { grid, title } from "./screens.js";
 import { findGames } from "./search.js";
 import { clamp, size } from "./sizes.js";
+import { play } from "./sounds.js";
 import { askName, openKeys, typedText } from "./typing.js";
 
 const GAP = 24;
@@ -88,7 +89,7 @@ function addGames(view) {
   const chosen = new Set(gamesOf(group));
   title(view, `Add to ${groupName(group)}`, `${chosen.size} chosen`);
   const y = buttons(view, [
-    ["add:done", "Done", 220, back],
+    ["add:done", "Done", 220, goBack],
     ["add:find", typing.text || "Just type", layout.find, () => openKeys(view),
       { title: "Search" }],
   ]);
@@ -97,7 +98,10 @@ function addGames(view) {
   view.first = sorted.length ? `grid:${sorted[0].id}` : "add:done";
   grid(view, sorted, y, (game) => {
     const ticked = chosen.has(game);
-    return { ticked, press: () => putInGroup([game.id], group, !ticked) };
+    return { ticked, press: () => {
+      play(ticked ? "remove" : "add");
+      putInGroup([game.id], group, !ticked);
+    } };
   });
 }
 
@@ -151,6 +155,7 @@ function editGroups(view) {
 function remove(view, name) {
   if (view.sure === name) {
     view.sure = null;
+    play("remove");
     deleteGroup(name);
     message("Group deleted. Its games are still in your library.");
   } else {
@@ -182,5 +187,5 @@ function newGroup() {
 function rename(name) {
   if (!detailsOf(name)) return;
   askName(`Rename ${name}`, name, async (typed) => (
-    typed === name || await renameGroup(name, typed)) && (() => {}));
+    typed === name || await renameGroup(name, typed)) && (() => play("add")));
 }

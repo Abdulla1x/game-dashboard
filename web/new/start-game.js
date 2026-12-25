@@ -6,7 +6,7 @@ import { View } from "./engine.js";
 import { openPrograms } from "./game-actions.js";
 import { gameOf } from "./library.js";
 import { widen } from "./motion.js";
-import { back, isOpen, open, topView } from "./navigate.js";
+import { back, goBack, isOpen, open, topView } from "./navigate.js";
 import { size } from "./sizes.js";
 
 const SLOW = 1200;          // ms before saying that Windows may be asking something
@@ -36,7 +36,7 @@ function startScreen(view) {
   [
     ["again", "Try again", () => attempt(view), true],
     game?.hasFolder && ["program", "Choose the program", () => { back(); openPrograms(game); }],
-    ["back", "Back", back],
+    ["back", "Back", goBack],
   ].filter(Boolean).forEach(([key, title, press, main], i) => {
     view.add(band, `start:${key}`, "command", margin + i * (width + 20), width,
       { title, main, press, look: title });
@@ -81,7 +81,8 @@ async function attempt(view) {
     Math.max(1000, stays - (performance.now() - began)));
 }
 
-export function startGame(game) {
+/** `place`: where its cover is, when the screen should grow out of it. */
+export function startGame(game, place) {
   if (asking) {
     message(`Still starting ${gameOf(asking)?.name || "the last game"}.`);
     return;
@@ -97,7 +98,8 @@ export function startGame(game) {
     back();
     return true;
   };
+  view.sound = "start";
   open(view);
-  widen(view);
+  widen(view, place);
   attempt(view);
 }

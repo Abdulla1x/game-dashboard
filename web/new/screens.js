@@ -4,16 +4,18 @@ import { escaped } from "./html.js";
 import { NEXT, PREVIOUS, STATUS_ICONS, groupIcon } from "./icons.js";
 import {
   countOf, filterGroups, gamesOf, groupColour, groupName, library, recentGames,
-  shelfGroups, shownGroups, statusOf,
+  shelfGroups, shownGroups, sourceName, statusOf,
 } from "./library.js";
 import { openMenu } from "./menus.js";
+import { openPick, pickFrom } from "./pick.js";
 import {
-  back, changeHints, changeScreen, comesLater, openAll, openGame, openGroup, openHidden, sortAll,
+  back, changeHints, changeScreen, changeSound, openAll, openGame, openGroup, openHidden, sortAll,
   toggleFullScreen,
 } from "./navigate.js";
 import { choices } from "./choices.js";
 import { openAddGames, openEditGroups } from "./group-screens.js";
 import { chosenView, clamp, size } from "./sizes.js";
+import { play } from "./sounds.js";
 
 const SHELF = 20;   // games on a shelf, before its "Open" tile
 
@@ -89,11 +91,11 @@ function blocks(view) {
   [
     ["all", `${library.games.length}, A to Z`, () => openAll()],
     ["favourites", countOf(gamesOf("favourites").length), () => openGroup("favourites")],
-    ["pick", "Surprise me", () => comesLater("Pick for me")],
+    ["pick", pickFrom() === "all" ? "Surprise me" : `From ${sourceName(pickFrom())}`, openPick],
   ].forEach(([group, line, press], i) => {
     view.add(band, `action:${group}`, "action", x, widths[i], {
       y, height: height - y, group, title: group === "pick" ? "Pick for me" : groupName(group),
-      line, press, look: library.version,
+      line, press, look: `${library.version} ${line}`,
     });
     x += widths[i] + gap;
   });
@@ -177,6 +179,7 @@ export function showFilter(about) {
       press: () => {
         about.group = group === "all" ? null : group;
         about.restart();
+        play("open");
         back();
       },
     }));
@@ -204,6 +207,17 @@ function choice(options, current, change) {
   return { value: options[i][1], adjust, press: () => adjust(1) };
 }
 
+/** In steps of ten. Pressing it goes round, left and right stop at the ends. */
+function volume() {
+  const { volume: now, sound } = choices;
+  const set = (next) => changeSound({ volume: next });
+  return {
+    value: `${now}%`, dim: !sound,
+    adjust: (step) => set(clamp(now + step * 10, 10, 100)),
+    press: () => set(now >= 100 ? 10 : now + 10),
+  };
+}
+
 export function settings(view) {
   const { layout, margin } = size;
   title(view, "Settings");
@@ -214,6 +228,11 @@ export function settings(view) {
       ["full", "Full screen", {
         value: document.fullscreenElement ? "On" : "Off", press: toggleFullScreen,
       }],
+    ]],
+    ["Sound", [
+      ["sound", "Menu sounds", choice([[true, "On"], [false, "Off"]], choices.sound,
+        (sound) => changeSound({ sound }))],
+      ["volume", "Volume", volume()],
     ]],
     ["Library", [
       ["groups", "Edit groups", {
@@ -226,11 +245,13 @@ export function settings(view) {
   ];
   let y = layout.top + layout.title + 54;
   for (const [name, rows] of sections) {
+    const isFirst = name === sections[0][0];
     rows.forEach(([key, text, row], i) => {
-      const band = view.band(y, layout.row, { key: `setting ${key}`, toTop: true, roomBelow: 60 });
+      const band = view.band(y, layout.row, {
+        key: `setting ${key}`, toTop: isFirst, roomAbove: 180, roomBelow: 60, after: 60 });
       if (i === 0) band.html = `<div class="heading section">${name}</div>`;
       view.add(band, `setting:${key}`, "row", margin, layout.rows,
-        { title: text, look: `${text}${row.value}`, ...row });
+        { title: text, look: `${text}${row.value}${row.dim}`, ...row });
       y += layout.row + 8;
     });
     y += 92;

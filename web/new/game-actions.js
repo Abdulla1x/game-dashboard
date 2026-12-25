@@ -7,6 +7,7 @@ import { gameOf, library, megabytes } from "./library.js";
 import { openMenu } from "./menus.js";
 import { back } from "./navigate.js";
 import { plain } from "./search.js";
+import { play } from "./sounds.js";
 import { askName } from "./typing.js";
 
 const MOST_WITH = 8;     // the server's limit too
@@ -38,6 +39,7 @@ export function openActions(id) {
 }
 
 function hide({ id, hidden }) {
+  play(hidden ? "add" : "remove");
   changeGame(id, { hidden: hidden ? null : true }, { hidden: !hidden });
   message(hidden ? "Back in your library" : "Hidden. You find it in Settings, under Hidden games.");
 }
@@ -76,6 +78,7 @@ function openWith(id) {
             return;
           }
           const companions = ticked ? mates.filter((m) => m !== app.id) : [...mates, app.id];
+          play(ticked ? "remove" : "add");
           changeGame(id, { companions }, { companions });
         },
       };
@@ -91,6 +94,7 @@ export function openPrograms({ id, name }) {
   let found = null;
   const choose = async (path) => {
     if (!await changeGame(id, { exe: path })) return false;
+    play("add");
     message(path ? `${name} starts with ${fileOf(path)}` : `The program of ${name} is automatic again`);
     return true;
   };
@@ -131,7 +135,7 @@ function typePath(game, choose) {
 
 // -- name, cover and Steam ------------------------------------------------------
 
-const DONE = () => {};
+const DONE = () => play("add");
 
 function rename({ id, name }) {
   askName(`Rename ${name}`, name, async (typed) => (

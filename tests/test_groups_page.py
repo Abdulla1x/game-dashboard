@@ -35,7 +35,7 @@ class GroupsPageTest(PageCase):
         self.assertEqual(self.check("saving"), {
             "oldAnswerIgnored": 40, "inOrder": True,
             "failure": [40, "The dashboard is not answering, so that was not saved."],
-            "closed": "home", "choices": "screens,hints"})
+            "closed": "home", "choices": "screens,hints,sound,volume,pickFrom"})
 
     def many_groups(self, screen):
         self.assertEqual(self.check("manyGroups", screen, 80), {

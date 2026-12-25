@@ -13,6 +13,7 @@ import { openMenu } from "./menus.js";
 import { forgetPlace } from "./motion.js";
 import { back, toggleFavourite } from "./navigate.js";
 import { geometry, size } from "./sizes.js";
+import { play } from "./sounds.js";
 import { startGame } from "./start-game.js";
 import { logoBox, setImage } from "./tiles.js";
 import { askName } from "./typing.js";
@@ -85,10 +86,7 @@ function gamePage(view) {
   const row = (y, height, key) => view.band(y, height, { key, toTop: true, after: 0 });
   const command = (band, key, x, width, options) => view.add(band, `game:${key}`, "command",
     96 + x, width, { look: `${options.title} ${layoutName}`, ...options });
-  let title = "Play";
-  if (game.since) title = view.sure ? "Sure? Start it again" : "Playing now";
-  command(row(top, first, "play"), "play", 0, inner, { title, icon: PLAY, main: true,
-    press: () => play(view) });
+  command(row(top, first, "play"), "play", 0, inner, startOnce(view, game));
   const middle = row(top + first + GAP, second, "choices");
   command(middle, "favourite", 0, half, {
     title: game.favourite ? "Favourite" : "Add to favourites",
@@ -100,8 +98,15 @@ function gamePage(view) {
   view.first = "game:play";
 }
 
-/** A game that is running already is only started again when asked twice. */
-function play(view) {
+/** The button that starts the game of a screen. One that is running already is only started
+    again when asked twice. */
+export function startOnce(view, game) {
+  let title = "Play";
+  if (game.since) title = view.sure ? "Sure? Start it again" : "Playing now";
+  return { title, icon: PLAY, main: true, press: () => startOrAsk(view) };
+}
+
+function startOrAsk(view) {
   const game = gameOf(view.gameId);
   if (game.since && !view.sure) {
     view.sure = true;
@@ -110,17 +115,22 @@ function play(view) {
   }
   view.sure = false;
   view.layOut();
-  startGame(game);
+  startGame(game, view.coverPlace);
+}
+
+/** Going to another button takes the question back. */
+export function watchStart(view, startKey) {
+  view.onSelect = ({ key }) => {
+    if (!view.sure || key === startKey) return;
+    view.sure = false;
+    queueMicrotask(() => view.layOut());   // not in the middle of selecting
+  };
 }
 
 export function makeGamePage(game) {
   const view = new View("game", gamePage, { frame: FRAME });
   view.gameId = game.id;
-  view.onSelect = ({ key }) => {
-    if (!view.sure || key === "game:play") return;
-    view.sure = false;
-    queueMicrotask(() => view.layOut());   // not in the middle of selecting
-  };
+  watchStart(view, "game:play");
   return view;
 }
 
@@ -131,6 +141,7 @@ export function openStatus(id) {
     key: status || "none", title, icon: STATUS_ICONS[status],
     ticked: (gameOf(id)?.status || "") === status,
     press: () => {
+      play(status ? "add" : "remove");
       setStatus([id], status);
       back();
       message(status ? `Marked as ${title.toLowerCase()}` : "Status removed");
@@ -149,7 +160,10 @@ export function openGroupsOf(id) {
       ...library.groups.map(({ name: group }) => {
         const ticked = mine.includes(group);
         return { key: group, group, title: group, ticked,
-          press: () => putInGroup([id], group, !ticked) };
+          press: () => {
+            play(ticked ? "remove" : "add");
+            putInGroup([id], group, !ticked);
+          } };
       }),
       { key: "\tnew", icon: ADD, title: "New group", press: newGroup },
     ];

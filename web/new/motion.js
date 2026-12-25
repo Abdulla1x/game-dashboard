@@ -87,8 +87,43 @@ export function forgetPlace(view) {
   if (cover) cover.style.opacity = "";
 }
 
-/** The start screen: the art widens over the panel, and the text follows. */
-export function widen(view) {
+// Pick for me: 820 ms, slowing down on the choice.
+const RUN = 820;
+const RUN_CURVE = [0.16, 0.84, 0.3, 1];
+
+/** Where the curve has got to, along time (from RUN_CURVE's 1st and 3rd number) or distance. */
+const bezier = (t, first, second) => (
+  3 * (1 - t) ** 2 * t * first + 3 * (1 - t) * t ** 2 * second + t ** 3);
+
+/** When each of the covers before the last one is in the middle, in seconds. */
+export function passingTimes(count) {
+  const [x1, y1, x2, y2] = RUN_CURVE;
+  const times = [];
+  let t = 0;
+  for (let i = 1; i < count; i += 1) {
+    while (t < 1 && bezier(t, y1, y2) < i / count) t += 0.004;
+    times.push((bezier(t, x1, x2) * RUN) / 1000);
+  }
+  return times;
+}
+
+/** Covers run past from `distance` away. Null when somebody wants less motion. */
+export function runPast(strip, distance) {
+  if (lessMotion.matches) return null;
+  strip.parentNode.animate([HIDDEN, SHOWN], { duration: 100, easing: "ease-out" });
+  return strip.animate([{ transform: `translateX(${distance}px)` }, { transform: "translateX(0px)" }],
+    { duration: RUN, easing: `cubic-bezier(${RUN_CURVE})` });
+}
+
+export const fadeIn = (el) => el.animate([HIDDEN, SHOWN], { duration: 120, easing: "ease-out" });
+export const fadeOut = (el) => el.animate([SHOWN, HIDDEN],
+  { duration: 90, easing: "ease-out", fill: "both" }).finished;
+
+/**
+ * The start screen: the art widens over the panel, and the text follows. `place` is where a
+ * cover is that it should grow out of instead.
+ */
+export function widen(view, place) {
   view.moves = [];
   const part = (name) => view.el.querySelector(name);
   if (lessMotion.matches) return move(view, view.el, HIDDEN, SHOWN, { duration: 120 });
@@ -96,7 +131,9 @@ export function widen(view) {
     { duration: 900, easing: EASE_OUT });
   part(".text").animate([{ opacity: 0, transform: "translateY(24px)" }, { opacity: 1, transform: "none" }],
     { duration: 280, delay: 140, easing: EASE_OUT, fill: "backwards" });
-  view.el.animate([{ clipPath: `inset(0px 0px 0px ${size.layout.page.width}px)` },
+  const from = place ? [place.y, size.width - place.x - place.width,
+    size.height + size.layout.bar - place.y - place.height, place.x] : [0, 0, 0, size.layout.page.width];
+  view.el.animate([{ clipPath: `inset(${from.map((side) => `${side}px`).join(" ")})` },
     { clipPath: "inset(0px 0px 0px 0px)" }], { duration: 400, easing: EASE_WIDE });
   return undefined;
 }
