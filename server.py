@@ -971,7 +971,7 @@ class Handler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query)
 
         if route in ("/", "/index.html"):
-            return self._send_file(os.path.join(config.WEB_DIR, "new", "index.html"))
+            return self._send_file(os.path.join(config.WEB_DIR, "index.html"))
 
         # Where the new page was while it was being built. Not a permanent redirect: a browser
         # would remember that one for good.

@@ -1,9 +1,9 @@
 // How long the work behind a press takes, with the browser's own layout included.
 
-import { openAddGames } from "/new/group-screens.js";
-import { shownGroups } from "/new/library.js";
-import { goHome, openAll, openBoard, openGroupFromBoard, topView } from "/new/navigate.js";
-import { size } from "/new/sizes.js";
+import { openAddGames } from "/group-screens.js";
+import { shownGroups } from "/library.js";
+import { goHome, openAll, openBoard, openGroupFromBoard, topView } from "/navigate.js";
+import { size } from "/sizes.js";
 import { change, frames, keyDown, keyUp, press, shelves, wait } from "./tools.js";
 
 function measure(action) {

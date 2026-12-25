@@ -1,10 +1,10 @@
 // One game: its page, starting it, and everything that can be changed there.
 
-import { gameOf, gamesOf, library, playingGames } from "/new/library.js";
+import { gameOf, gamesOf, library, playingGames } from "/library.js";
 import {
   goHome, openAll, openGame, openHidden, openSettings, topView,
-} from "/new/navigate.js";
-import { listed, showFilter } from "/new/screens.js";
+} from "/navigate.js";
+import { listed, showFilter } from "/screens.js";
 import {
   DUALSENSE, change, frames, plugIn, press, push, saved, shelves, type, until, wait,
 } from "./tools.js";

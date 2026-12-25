@@ -191,7 +191,7 @@ class Handler(server.Handler):
         parsed = urlparse(self.path)
         visited.append(parsed.path)
         if parsed.path == "/" and parsed.query:   # with a check to run
-            with open(os.path.join(server.config.WEB_DIR, "new", "index.html"), encoding="utf-8") as fh:
+            with open(os.path.join(server.config.WEB_DIR, "index.html"), encoding="utf-8") as fh:
                 html = fh.read()
             # Headless browsers report a screen of their own invention.
             html = html.replace("<head>", f"""<head><script>

@@ -1,11 +1,11 @@
 // Pick for me: the covers that run past, what may come up, and what can be done with it.
 
-import { deleteGroup, makeGroup, putInGroup, renameGroup, setStatus } from "/new/changes.js";
-import { choices, saveChoices } from "/new/choices.js";
-import { detailsOf, gameOf, gamesToPick, library, pickSources } from "/new/library.js";
-import { goHome, openGame, openSettings, topView } from "/new/navigate.js";
-import { pickFrom } from "/new/pick.js";
-import { size } from "/new/sizes.js";
+import { deleteGroup, makeGroup, putInGroup, renameGroup, setStatus } from "/changes.js";
+import { choices, saveChoices } from "/choices.js";
+import { detailsOf, gameOf, gamesToPick, library, pickSources } from "/library.js";
+import { goHome, openGame, openSettings, topView } from "/navigate.js";
+import { pickFrom } from "/pick.js";
+import { size } from "/sizes.js";
 import { DUALSENSE, change, frames, plugIn, press, push, saved, until, wait } from "./tools.js";
 
 const at = () => `${topView().name}:${topView().selected?.key ?? ""}`;
@@ -188,7 +188,7 @@ export async function pickingFrom() {
   goHome();
   out.tile = line();
   await wait(500);   // it is saved a moment later
-  const again = await import("/new/choices.js?again");
+  const again = await import("/choices.js?again");
   out.remembered = again.choices.pickFrom;
   return out;
 }

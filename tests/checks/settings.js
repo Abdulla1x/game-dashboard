@@ -1,7 +1,7 @@
 // Settings that decide what is found: folders, keys, scanning, and the first start.
 
-import { library } from "/new/library.js";
-import { goHome, openSettings, topView } from "/new/navigate.js";
+import { library } from "/library.js";
+import { goHome, openSettings, topView } from "/navigate.js";
 import { frames, press, until, wait } from "./tools.js";
 import { untidy } from "./moving.js";
 

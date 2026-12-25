@@ -1,11 +1,11 @@
 // Moving around: with every input, on every screen, and while the library changes.
 
-import { choices, saveChoices } from "/new/choices.js";
-import { tileOf } from "/new/engine.js";
-import { gamesOf, library, shelfGroups } from "/new/library.js";
-import { back, changeScreen, goHome, openAll, topView } from "/new/navigate.js";
-import { letters, listed } from "/new/screens.js";
-import { screenWidth, size } from "/new/sizes.js";
+import { choices, saveChoices } from "/choices.js";
+import { tileOf } from "/engine.js";
+import { gamesOf, library, shelfGroups } from "/library.js";
+import { back, changeScreen, goHome, openAll, topView } from "/navigate.js";
+import { letters, listed } from "/screens.js";
+import { screenWidth, size } from "/sizes.js";
 import {
   DUALSENSE, OTHER_SCREENS, SCREENS, change, frames, keyDown, keyUp, plugIn, press, push, set,
   shelves, unplug, until, wait,
@@ -472,7 +472,7 @@ export async function choosingTheView() {
   await wait(600);
   out.saved = (await onServer()).screens;
   // A visit later, the page reads the choice again.
-  const later = await import("/new/choices.js?later");
+  const later = await import("/choices.js?later");
   out.remembered = later.choices.screens;
   // On another screen the choice does not apply.
   Object.defineProperty(screen, "width", { configurable: true, get: () => 2000 });
@@ -494,7 +494,7 @@ export async function takingOver() {
   const out = {};
   const KEY = "game-dashboard";
   const onServer = async () => (await fetch("/api/view")).json();
-  const visit = async (n) => (await import(`/new/choices.js?visit${n}`)).choices;
+  const visit = async (n) => (await import(`/choices.js?visit${n}`)).choices;
   const brief = ({ screens, hints, sound, volume, pickFrom }) => [screens, hints, sound, volume, pickFrom];
   localStorage.setItem(KEY, JSON.stringify({
     screens: { 3840: "desk" }, hints: "xbox", sound: false, volume: 30, pickFrom: "Survival" }));
@@ -511,7 +511,7 @@ export async function takingOver() {
   localStorage.setItem(KEY, JSON.stringify({ screens: { 2560: "couch" }, volume: 80 }));
   const real = window.fetch;
   window.fetch = async () => new Response('{"error": "unknown endpoint"}', { status: 404 });
-  const old = await import("/new/choices.js?visit3");
+  const old = await import("/choices.js?visit3");
   old.choices.volume = 70;
   old.saveChoices();
   await wait(400);

@@ -36,7 +36,7 @@ class AddressTest(unittest.TestCase):
         for address in ("/", "/index.html", "/?anything"):
             status, page, _ = self.get(address)
             self.assertEqual(status, 200)
-            self.assertIn("/new/main.js", page, address)
+            self.assertIn("/main.js", page, address)
 
     def test_the_old_page_is_gone(self):
         for address in ("/old", "/app.js", "/review.html"):
@@ -47,7 +47,7 @@ class AddressTest(unittest.TestCase):
             status, _, answer = self.get(address)
             self.assertEqual((status, answer.getheader("Location"), answer.getheader("Cache-Control")),
                              (302, "/", "no-store"))
-        self.assertEqual(self.get("/new/main.js")[0], 200)
+        self.assertEqual(self.get("/main.js")[0], 200)
 
     def test_no_page_for_another_site(self):
         for address in ("/", "/new"):

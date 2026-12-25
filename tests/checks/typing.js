@@ -1,8 +1,8 @@
 // Search, and typing with a keyboard and with a controller.
 
-import { gamesOf, library } from "/new/library.js";
-import { goHome, openAll, openBoard, topView } from "/new/navigate.js";
-import { findGames, findGroups } from "/new/search.js";
+import { gamesOf, library } from "/library.js";
+import { goHome, openAll, openBoard, topView } from "/navigate.js";
+import { findGames, findGroups } from "/search.js";
 import { DUALSENSE, change, frames, keyDown, plugIn, press, push, type, wait } from "./tools.js";
 
 const names = (text) => findGames(text).map((g) => g.name);

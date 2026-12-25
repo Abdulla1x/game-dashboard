@@ -1,10 +1,10 @@
 // The menu sounds. The browser is muted, so what is checked is which sounds are made and when.
 
-import { choices } from "/new/choices.js";
-import { gameOf } from "/new/library.js";
-import { goHome, openAll, openGame, topView } from "/new/navigate.js";
-import { startGame } from "/new/start-game.js";
-import { SOUNDS, makeOutput, makeVoice, planned } from "/new/sounds.js";
+import { choices } from "/choices.js";
+import { gameOf } from "/library.js";
+import { goHome, openAll, openGame, topView } from "/navigate.js";
+import { startGame } from "/start-game.js";
+import { SOUNDS, makeOutput, makeVoice, planned } from "/sounds.js";
 import { press, shelves, until, wait } from "./tools.js";
 
 const heard = [];
