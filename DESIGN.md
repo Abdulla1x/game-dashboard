@@ -147,6 +147,17 @@ The window is scaled to fit the layout: `min(width / W, height / minH)`.
 
 A shelf holds the 20 most recent games of a group, then the "Open group" tile.
 
+**Tile and text size** are chosen in Settings, for each screen size. Normal is the table above.
+
+| Covers per row | Small | Normal | Large |
+|---|---|---|---|
+| Desk | 11 | 9 | 7 |
+| Couch | 9 | 7 | 6 |
+
+Shelves change by the same steps. The large blocks at the top of Home stay as they are. Large text makes names,
+hours, rows and key hints 20% larger, and rows and the bar grow with it. Titles do not. Where the
+larger hints do not fit, the last ones are left out.
+
 **Which one is used.** Automatic picks couch on screens up to 1920 real pixels wide and from 3840
 up, and desk between them. A 4K monitor cannot be told from a 4K TV, so a choice made in Settings
 is remembered for that screen size, rounded to 20 pixels because display scaling can shift it.
@@ -167,6 +178,7 @@ is remembered for that screen size, rounded to 20 pixels because display scaling
 | Logo, or one that does not read well | The game's name as text |
 | Wide art | The cover, blurred across the scene, with the sharp cover melting in on the right |
 | Cover | The game's icon and name on the icon's colour |
+| Everything but the cover, for what is not an installed game | The cover, blurred |
 | Cover and wide art | A scene in the icon's colour, with the icon on the right |
 
 A scene made from a cover or an icon is never used on a group tile.
@@ -287,6 +299,25 @@ starts with it, then names containing it. Accents and punctuation are ignored.
 - **What is running** stands on the bar with its time, and comes first on Home. That tile is how a
   controller gets to it. The strip makes room for a long name by dropping the last key hints, and
   gives way to the art on a game's page.
+
+## All games, and what is not a game here
+
+- **Sort** is a menu: A to Z, Recently played, Most played, Largest. The last two write the hours or the size under
+  the name.
+- **Not installed games, launchers and tools** are only in All games, under Show, and in search, after the installed
+  games. Home, groups, favourites and Pick for me are about games that can be played now.
+- A cover that is not installed is dimmed and says so.
+- **Install** asks once more on the same button and names the store that takes over.
+
+## Settings
+
+- One list, in the order of how often something is needed: screen, sound, library, accounts, this dashboard.
+- **Everything saves at once**, and there is no Save button. The one exception is adding a game, which is nothing until
+  it has a path and a name.
+- **A key is never shown.** Typing it shows dots, and afterwards the row says Saved. An empty box never removes one:
+  that is a row of its own, and it asks once more.
+- **Check the library** has one line for each doubt, with what to do about it on the right.
+- **With no games yet**, Home says so and offers the folders, adding one by hand, and looking again.
 
 ## Pick for me
 

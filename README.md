@@ -156,6 +156,10 @@ and rename, reorder or hide any group. A renamed mood keeps finding its games. O
 shows its art, hours, size and groups, starts it, and lets you give it a play status: Want to play,
 Playing, Finished or Dropped. Pick for me chooses a game for you, from everything or from one group.
 
+Its Settings cover what the panel on the main page does, plus the size of tiles and text for each screen,
+and a short list of what may be wrong in the library. Games you own but have not installed, launchers and
+tools are in All games, under Show.
+
 **⚙ Settings → Review names, covers and groups** lists every installed game with what was
 worked out, the doubtful ones first, and saves each correction as you make it.
 
@@ -316,6 +320,7 @@ dashboard.pyw   entry point (pythonw: no console window)
 install.py      icon + Start Menu shortcuts
 detect.py       works out where this machine keeps its games
 server.py       HTTP server, 127.0.0.1 only
+view.py         how the new page looks: sizes, hints, sound (data/view.json)
 scan.py         runs scanners, merges, dedupes, applies overrides
 scanners/       steam, epic, xbox, riot, folders, shortcuts, owned_steam, owned_epic
 exefind.py      the executable heuristic

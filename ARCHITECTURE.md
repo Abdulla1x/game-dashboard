@@ -170,7 +170,8 @@ not produce flat grey cards.
 ## Prepared pictures (`pictures.py`, `web/new/`)
 
 The new page needs a small cover, a wide scene, a trimmed logo and a page colour for every
-installed game. The standard library cannot resize an image, so the work is split. The server
+installed game. What is not an installed game (`_kinds`) only gets the cover, and the page asks for
+those last. The standard library cannot resize an image, so the work is split. The server
 finds the originals, a worker in the page prepares them, and the server checks and stores the
 results in `data/pictures/`. `/new/pictures.html` is a plain test page that shows them all.
 
@@ -214,6 +215,8 @@ it looks and behaves; this is what the code relies on.
 | `library.js` | Turns the answer into games and groups. Everything drawn comes from here |
 | `screens.js` | Home, All games and the menus, as bands of tiles |
 | `group-screens.js` | The board, a group's page, adding games, editing groups |
+| `settings-screens.js` | Settings, game folders, accounts and keys |
+| `library-screens.js` | Adding and editing an entry, and Check the library |
 | `typing.js`, `search.js` | The search screen, the keys on the screen and naming; what matches and in which order |
 | `game-page.js`, `game-actions.js` | The page of one game, and what is under More |
 | `start-game.js` | Starting a game: waiting, started, or the error |
@@ -234,6 +237,15 @@ it looks and behaves; this is what the code relies on.
   tile the element it had, by key. `tile.look` says what can be seen on it. When that differs,
   `updateTile` sets only the parts that changed. **Anything new that is drawn has to be in
   `visibleParts` (`library.js`)**, or a change to it goes unnoticed.
+- **`library.games` holds installed games only**, so Home, groups, counts and Pick for me need no exceptions.
+  `library.absent` and `library.tools` hold the rest, and `gameOf` finds all of them. `isMine` says whether
+  something can have a heart, groups and a play status.
+- **How the page looks is in `data/view.json`** (`view.py`, `/api/view`), apart from `config.json`, because
+  that one holds the keys and saving it scans. The page sends only what changed, so two windows do not undo
+  each other. `choices.js` loads it before anything is drawn, and takes over what a browser kept before.
+  Without `/api/view`, which is a server from before it, the browser keeps it.
+- **`layoutOf` makes the numbers for one tile and text size** and keeps them. Its `sizes` is part of `geometry()`,
+  which is how a kept screen notices the change.
 - **Keys must be stable and unique:** `prefix:game id` for games, the group's name for shelves.
 - **What you look at stays put.** `_anchor` remembers where the selected tile was on screen, and
   `_holdPlace` scrolls to match when something above it came or went.
@@ -275,6 +287,20 @@ The checks (`tests/new_page.py`, `tests/checks/`) run inside a real browser agai
 with made-up games. **No check can start a game or open a folder:** `serve` in `tests/new_page.py`
 replaces both with fakes that work, fail, or are slow and get declined. The browser is told to
 allow motion, because it follows the Windows setting otherwise, and it is muted. `py tests/new_page.py` serves the same library to look at by hand.
+
+## Settings and scans
+
+- **A scan claims its turn** (`_claim_scan`). A change that arrives during a scan may have come too late for it,
+  so it sets `again`, and one more scan follows. Without that, ticking two folders quickly lost the second.
+- **Only a change that a scan could notice starts one.** The port and the browser do not.
+- **`/api/detect` is cached, but which folders are in use is not.** An outdated answer would show a folder in use as
+  unticked, and saving that would drop it.
+- **A `config.json` that does not parse is never written over**, as with `overrides.json`: it holds the keys.
+- **JSON files are read and replaced under one lock** (`config._files`). Windows refuses to replace an open file and to
+  open one that is being replaced, and `config.load` answers that with the defaults.
+- **`checked` in a game's rule** is what "Leave it" was said to in Check the library: `group`, `cover` or
+  `missing`. A Steam match is settled by saving its app ID instead, which makes it `pinned`.
+- **JSON answers are `no-store`**, so nothing about keys ends up in the browser's cache on the disk.
 
 ## Playtime (`playtime.py`, `processes.py`, `steamhours.py`)
 
@@ -418,7 +444,7 @@ already stored for the same reason.
 
 It is written for freshly built records, so it sets derived fields — `hidden`,
 `art_override`, `companions` — and never clears them. `enrich` works the same way, and so do
-`moods`, `groups`, `favourite` and `status`. That is fine during a scan and wrong
+`moods`, `groups`, `favourite`, `status` and `checked`. That is fine during a scan and wrong
 on the in-place path `/api/override` uses to update the UI without rescanning: a cleared
 rule left the last value stuck on the live record until the next scan, which is why Unhide
 used to appear to do nothing. The route calls `scan.restore` before re-applying. Any new

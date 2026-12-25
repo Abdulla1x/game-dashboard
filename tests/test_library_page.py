@@ -55,7 +55,7 @@ class LibraryPageTest(PageCase):
         got = self.check("checkingTheLibrary", count=40, others=True)
         name = {i: g["name"] for i, g in enumerate(new_page.library(40))}
         self.assertEqual(sorted(got.pop("list")), sorted([
-            'Is this "Another Arena" on Steam?', "That's right", "No real cover", "Leave it",
+            'Is it "Another Arena"?', "That's right", "No real cover", "Leave it",
             "In no group", "Leave it"]), name)
         self.assertEqual(got, {
             "row": "3 games", "selected": got["selected"], "done": ["Check the libraryAll fine. Nothing needs a look.", 0],

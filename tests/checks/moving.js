@@ -457,7 +457,7 @@ export async function updates() {
   let saved;
   await change((games) => { saved = games.splice(0); });
   press("ArrowDown");
-  out.empty = view.tiles.size === 2 && document.querySelector(".heading").textContent !== "";
+  out.empty = view.tiles.size === 3 && document.querySelector(".heading").textContent === "No games yet";
   await change((games) => games.push(...saved));
   press("ArrowDown");
   out.fullAgain = view.tiles.size > 100 && Boolean(view.selected);

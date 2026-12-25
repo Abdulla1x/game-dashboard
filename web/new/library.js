@@ -244,7 +244,7 @@ export const toCheck = () => once("check", () => (
   [...library.games, ...library.tools.filter((g) => g.here)].flatMap((game) => {
     const mine = isMine(game);
     return [
-      ["match", mine && game.match === "likely" && game.appid, `Is this "${game.storeTitle}" on Steam?`],
+      ["match", mine && game.match === "likely" && game.appid, `Is it "${game.storeTitle}"?`],
       ["missing", game.missing, "Its file is not there"],
       ["cover", mine && ["icon", "none"].includes(game.via), "No real cover"],
       ["group", mine && !game.groups.length, "In no group"],
