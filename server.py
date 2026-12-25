@@ -17,12 +17,14 @@ import os
 import posixpath
 import re
 import shlex
+import socket
 import threading
 import time
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import alone
 import art
 import config
 import detect
@@ -1469,19 +1471,57 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, {"ok": True, "name": name, "group_details": listed})
 
 
+class Server(ThreadingHTTPServer):
+    """Never shares its port. Python asks for that by default, and on Windows it means that a
+    second program can take the same port while the first one is still answering on it."""
+
+    allow_reuse_address = os.name != "nt"
+    daemon_threads = True
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):   # Windows only
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+_PORT_WAIT = 8.0   # seconds. Windows can keep a port for a moment after a restart
+
+
+def _take_port(port):
+    """The server, listening on `port`. Raises OSError when another program keeps it."""
+    deadline = time.monotonic() + _PORT_WAIT
+    while True:
+        try:
+            return Server(("127.0.0.1", port), Handler)
+        except OSError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.25)
+
+
 def serve(port=None, open_browser=False):
+    """Run until stopped. Returns False, with nothing touched, when it cannot start."""
     config.safe_console()
     config.ensure_dirs()
     cfg = config.load()
     port = port or cfg["port"]
 
+    # Before the tracker: it writes to data/ from its first look on.
+    if not alone.claim():
+        print("[server] a dashboard is already running")
+        return False
+    try:
+        httpd = _take_port(port)
+    except OSError as exc:
+        alone.release()
+        print(f"[server] port {port} is in use by another program ({exc})")
+        return False
+    STATE["port"] = port
+    print(f"[server] http://127.0.0.1:{port}")
+
     STATE["tracker"] = playtime.Tracker(cfg.get("playtime_poll_seconds", 15),
                                         lambda: STATE["library"].get("games", []))
     STATE["tracker"].start()
-
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    STATE["port"] = port
-    print(f"[server] http://127.0.0.1:{port}")
 
     # Bind first, scan second. A first run with no data/library.json can spend minutes
     # inside owned_steam's store lookups, and doing that before the socket exists means
@@ -1503,6 +1543,8 @@ def serve(port=None, open_browser=False):
         print("\n[server] stopped")
     finally:
         httpd.server_close()
+        alone.release()
+    return True
 
 
 if __name__ == "__main__":
@@ -1512,4 +1554,4 @@ if __name__ == "__main__":
     ap.add_argument("--port", type=int)
     ap.add_argument("--open", action="store_true", help="open a browser on start")
     args = ap.parse_args()
-    serve(args.port, args.open)
+    raise SystemExit(0 if serve(args.port, args.open) else 1)
