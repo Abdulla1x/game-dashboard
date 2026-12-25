@@ -67,10 +67,15 @@ It works with a mouse, a keyboard or a controller, at a desk or on a TV.
 - **A game's page** shows its art, hours, size and groups. Play is selected when it opens, so
   pressing Enter twice on a cover starts the game.
 - **More**, on that page, has what is needed once in a while: Launch with, choose the program,
-  rename, own cover, Steam match, open folder, kind, and hide.
+  rename, cover, Steam match, open folder, kind, hide, and uninstall.
+- **Cover** shows the covers Steam, the Microsoft Store and SteamGridDB have for the game's name, or for
+  any other name you type. SteamGridDB has by far the most, and needs a free key under
+  **Settings → Accounts**. You can also use a picture of your own.
 - **Play status** is Want to play, Playing, Finished or Dropped.
 - **Pick for me** chooses a game for you, from everything or from one group.
 - **Installing** a game you own asks once more and then hands the download to its store.
+- **Settings → Free up space** lists your games by size, with the free space on each drive. See
+  [Uninstalling](#uninstalling).
 
 <img src="docs/all-games.jpg" width="900" alt="All games, with buttons to choose what to show and how to sort it, and letters along the side to jump to">
 
@@ -78,7 +83,21 @@ It works with a mouse, a keyboard or a controller, at a desk or on a TV.
 
 <img src="docs/pick.jpg" width="900" alt="Pick for me with the chosen game in the middle, and buttons for Play, Pick again, Open its page and Pick from">
 
-The page from before is at `/old` for a short while. **Settings → Old page** opens it.
+### Uninstalling
+
+The dashboard never deletes anything itself. After asking twice, it hands the game to whatever
+can uninstall it:
+
+| Game from | What happens |
+| --- | --- |
+| Steam | Steam asks and uninstalls it |
+| Epic | Your Epic library opens, because Epic has no link for uninstalling one game |
+| Xbox app | Windows opens the page of that app, with its Uninstall button |
+| Anywhere else, with an uninstaller Windows knows | That uninstaller starts |
+| Anywhere else, without one | Its folder opens. Saves may be in there, so look before you delete it |
+
+An uninstaller only counts when Windows has it on record for that exact folder. A game that was
+moved or copied has none, even when Windows still lists the old place.
 
 ### Adding something the scanners cannot see
 
@@ -250,6 +269,9 @@ their order, names and which are hidden. It is easier to change those on the pag
 
 `"logo": false` shows a game's name as text, for a logo that is wrong.
 
+`cover` is what the cover picker saved. An address from anywhere but Steam, the Microsoft Store and
+SteamGridDB is ignored. `art` is the path of a picture of your own, and wins over it.
+
 `companions` lists the ids of entries to launch alongside a game. A hand-written one may
 name anything; the picker in the UI only offers what is installed.
 
@@ -295,6 +317,10 @@ target must already exist on disk and be a `.exe`, `.lnk` or `.url` outside the 
 directory, or a link whose scheme is on a fixed list. That narrows what a bug in the
 request guard would be worth. It is not itself the boundary; the guard is.
 
+Uninstalling takes a game's id and nothing else. The command comes from Windows' own list each time,
+and is never sent to the page. The cover picker works the same way: the page gets short keys, and
+only a key the server handed out leads to a picture, on a fixed list of hosts.
+
 A hand-edited `data/overrides.json` is deliberately *not* subject to those limits: that
 file is already trusted, and the constraint belongs at the HTTP boundary.
 
@@ -327,6 +353,7 @@ dashboard.pyw   entry point (pythonw: no console window)
 install.py      icon + Start Menu shortcuts
 detect.py       works out where this machine keeps its games
 server.py       HTTP server, 127.0.0.1 only
+alone.py        keeps a second dashboard from running beside the first
 view.py         how the page looks: sizes, hints, sound (data/view.json)
 scan.py         runs scanners, merges, dedupes, applies overrides
 scanners/       steam, epic, xbox, riot, folders, shortcuts, owned_steam, owned_epic
@@ -335,23 +362,24 @@ titles.py       decides whether two titles are the same game
 storeinfo.py    what Steam knows: app ID, title, cover address, tags
 groups.py       moods, which tags lead to them, and your own groups
 art.py          cover art resolution
+covers.py       the cover picker: what each place offers for a name
 pictures.py     originals for the page's pictures, and checks on the prepared ones
 msstore.py      cover and wide art from the Microsoft Store
 peicon.py       largest icon out of a PE binary, and PNG encode/decode
 epicauth.py     one-time Epic sign-in
+uninstall.py    which uninstaller belongs to a game, and handing it over
 playtime.py     which game is running, and its sessions
 processes.py    lists running programs through the Windows API
 steamhours.py   the hours Steam already counted
 vdf.py          Valve KeyValues parser
 winpath.py      Windows/WSL path translation
 winshell.py     PowerShell bridge
-web/            the page from before, at /old for a while
-web/new/        the page itself, at /
+web/            the page itself: HTML, CSS and JavaScript modules, no build step
 tests/          unittest suite, no external dependencies
 data/           generated: library.json, overrides.json, art/, tokens (gitignored)
 ```
 
 ## License
 
-GPL-3.0. See [LICENSE](LICENSE). The Archivo font in `web/new/fonts/` is under the SIL Open Font
-License, see [OFL.txt](web/new/fonts/OFL.txt).
+GPL-3.0. See [LICENSE](LICENSE). The Archivo font in `web/fonts/` is under the SIL Open Font
+License, see [OFL.txt](web/fonts/OFL.txt).

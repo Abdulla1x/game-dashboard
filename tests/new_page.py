@@ -142,6 +142,8 @@ def shop_offers(name):
 
 def fetched(url, timeout=25, least=0):
     small_covers.append(url)
+    if "Broken-2.jpg" in url:
+        return None
     return made_up_picture("cover", len(small_covers))
 
 

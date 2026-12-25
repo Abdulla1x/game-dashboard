@@ -75,6 +75,11 @@ export async function picker() {
   press("Enter");
   await until(() => topView().name === "covers" && !topView().looking);
   out.other = topView().tiles.size - 3;
+  go("way:name");
+  topView().typing.set("Broken");
+  press("Enter");
+  await until(() => topView().name === "covers" && topView().offers.length === 39);
+  out.broken = [note(), topView().offers.some((offer) => offer.name === "Broken 2")];
   return out;
 }
 

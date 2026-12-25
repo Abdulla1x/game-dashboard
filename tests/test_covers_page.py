@@ -28,7 +28,8 @@ class CoversPageTest(PageCase):
             "space": [[f"{name} 4"], False], "backTo": ["menu", "Chosen"],
             "stillTicked": [f"{name} 4"], "automatic": [[], "Automatic"], "asks": True,
             "needsAName": ["keys", "Type a name first."],
-            "none": ["None found. Search for another name.", "none", "way:name"], "other": 40})
+            "none": ["None found. Search for another name.", "none", "way:name"], "other": 40,
+            "broken": ["39 covers", False]})
 
     def test_small_pictures_only_near_the_screen(self):
         got = self.check("nearTheScreen", COUCH, count=40)

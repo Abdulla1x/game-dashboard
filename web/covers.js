@@ -90,6 +90,13 @@ export function openCovers(id) {
   const game = gameOf(id);
   const view = new View("covers", covers);
   Object.assign(view, { gameId: id, asked: game.name, offers: [], problems: {} });
+  // One whose small picture is not there any more cannot be judged, so it goes.
+  view.el.addEventListener("error", ({ target }) => {
+    const left = view.offers.filter((offer) => offer.cover !== target.getAttribute("src"));
+    if (left.length === view.offers.length) return;
+    view.offers = left;
+    view.layOut();
+  }, true);
   view.onFavourite = choose;   // Space ticks here, as it does while adding games to a group
   look(view, "");
   open(view);
