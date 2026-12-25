@@ -148,6 +148,38 @@ def fetched(url, timeout=25, least=0):
 small_covers = []   # the small pictures the cover picker asked for
 
 
+GB = 2 ** 30
+WAYS = [{"how": "steam", "url": "steam://uninstall/1"}, {"how": "epic", "url": "epic"},
+        {"how": "xbox", "url": "ms-settings:x"}, {"how": "windows"},
+        {"how": "folder"}, {"how": "apps", "url": "ms-settings:y"},
+        {"how": "loadingbay", "run": ("T:\\bay.exe", "loadingbay://uninstall/?gameId=1")}]
+
+
+def way_of(game, entries):
+    """How a made-up game is uninstalled: the last digit decides."""
+    way = WAYS[number(game["id"]) % 10 % len(WAYS)]
+    return dict(way, run=(game["id"], "")) if way["how"] == "windows" else way
+
+
+def handed_over(*what):
+    """Instead of opening a store, an uninstaller or a folder."""
+    handed.append(what[0]["id"] if isinstance(what[0], dict) else what[0])
+
+
+def refused_once(program, params):
+    """An uninstaller that gets its permission the second time. Then its game is gone."""
+    handed_over(program)
+    if params:   # another launcher takes over
+        return
+    if handed.count(program) == 1:
+        raise server.launcher.LaunchError("needs permission, and the Windows prompt was declined")
+    gone.add(program)
+
+
+handed = []   # what would have been opened to uninstall something
+gone = set()  # ids of games that "were uninstalled" since
+
+
 def picture_state(game, cfg):
     i = number(game["id"])
     state = {
@@ -178,7 +210,7 @@ def fake_scan(count, others):
         folders = server.config.load()["scan_roots"]
         scans.append(folders)
         time.sleep(0.5)
-        games = library(count)
+        games = [game for game in library(count) if game["id"] not in gone]
         if any(folder.endswith("New") for folder in folders):
             games.append({**library(1)[0], "id": "folder:T--9000", "name": "Found by scanning"})
         if others:
@@ -273,6 +305,14 @@ def serve(count, port=0, view=None, others=False):
         # Nothing on this PC is ever started or opened by a check.
         mock.patch.object(server.launcher, "launch", start),
         mock.patch.object(server.launcher, "reveal", lambda game: None),
+        mock.patch.object(server.launcher, "open_url", handed_over),
+        mock.patch.object(server.launcher, "run_uninstaller", refused_once),
+        mock.patch.object(server.launcher, "show_folder", handed_over),
+        mock.patch.object(server.uninstall, "listed", lambda: []),
+        mock.patch.object(server.uninstall, "way", way_of),
+        mock.patch.object(server.uninstall, "is_gone", lambda game: game["id"] in gone),
+        mock.patch.object(server, "_LOOK_AGAIN", 0.1),
+        mock.patch.object(server, "disk_usage", lambda path: (2000 * GB, 1880 * GB, 120 * GB)),
         mock.patch.object(server.exefind, "candidates", lambda *args, **more: PROGRAMS),
         mock.patch.object(server, "_validate_exe", lambda game, path: (True, path)),
         mock.patch.object(server.storeinfo, "match", lambda asked: {}),
@@ -291,6 +331,8 @@ def serve(count, port=0, view=None, others=False):
     visited.clear()
     scans.clear()
     small_covers.clear()
+    handed.clear()
+    gone.clear()
 
     def undo():
         httpd.shutdown()

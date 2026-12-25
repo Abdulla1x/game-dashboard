@@ -22,6 +22,7 @@ import threading
 import time
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from shutil import disk_usage
 from urllib.parse import parse_qs, urlparse
 
 import alone
@@ -37,6 +38,7 @@ import playtime
 import scan
 import steamhours
 import storeinfo
+import uninstall
 import view
 import winpath
 from scanners import shortcuts as shortcut_scanner
@@ -55,6 +57,7 @@ STATE = {
     "scanning": False,
     "again": False,      # something changed during a scan, so one more follows it
     "sizing": False,
+    "leaving": set(),    # ids of games an uninstaller was started for
     # The port actually bound, which --port can move off the configured one. The
     # request guard compares the Host header against it.
     "port": None,
@@ -231,6 +234,59 @@ def _compute_sizes():
     finally:
         with _lock:
             STATE["sizing"] = False
+
+
+# -- free up space ---------------------------------------------------------
+
+_LOOK_AGAIN = 5.0          # seconds between looks whether a game is gone
+_LEAVING_FOR = 30 * 60.0   # uninstalling can take a while, or be called off
+
+
+def _can_uninstall(game):
+    """Installed games only: uninstalling a launcher would take its games with it."""
+    return (game.get("installed", True) and game.get("type", "game") == "game"
+            and bool(game.get("install_dir")) and not game.get("missing"))
+
+
+def space_payload():
+    """Free space on the drives with games, and how each game could be uninstalled.
+
+    The page gets to know the kind only, never the command.
+    """
+    games = [g for g in STATE["library"].get("games", []) if _can_uninstall(g)]
+    entries = uninstall.listed()
+    drives = []
+    for drive in sorted({winpath.drive_of(g["install_dir"]).upper() for g in games
+                         if g.get("install_dir") and winpath.drive_of(g["install_dir"])}):
+        try:
+            total, _, free = disk_usage(winpath.native(f"{drive}:\\"))
+        except OSError:
+            continue   # not connected
+        drives.append({"name": drive, "free": free, "total": total})
+    return {"drives": drives, "ways": {g["id"]: uninstall.way(g, entries)["how"] for g in games}}
+
+
+def _watch_leaving(game):
+    """Scan once when a game that is being uninstalled is gone, so that it leaves the page."""
+    try:
+        end = time.monotonic() + _LEAVING_FOR
+        while time.monotonic() < end:
+            time.sleep(_LOOK_AGAIN)
+            if uninstall.is_gone(game):
+                time.sleep(_LOOK_AGAIN)   # its program goes before the rest of the folder does
+                start_scan()
+                return
+    finally:
+        with _lock:
+            STATE["leaving"].discard(game["id"])
+
+
+def watch_leaving(game):
+    with _lock:
+        if game["id"] in STATE["leaving"]:
+            return
+        STATE["leaving"].add(game["id"])
+    threading.Thread(target=_watch_leaving, args=(dict(game),), daemon=True).start()
 
 
 # -- request validation --------------------------------------------------
@@ -1000,6 +1056,9 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/candidates":
             return self._candidates(query.get("id", [""])[0])
 
+        if route == "/api/space":
+            return self._send(200, space_payload())
+
         if route == "/api/settings":
             return self._send(200, settings_payload())
 
@@ -1035,6 +1094,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._launch(payload.get("id"))
         if route == "/api/reveal":
             return self._reveal(payload.get("id"))
+        if route == "/api/uninstall":
+            return self._uninstall(payload.get("id"))
         if route == "/api/rescan":
             start_scan()
             return self._send(200, {"ok": True, "scanning": True})
@@ -1089,6 +1150,22 @@ class Handler(BaseHTTPRequestHandler):
         except (launcher.LaunchError, OSError) as exc:
             return self._send(400, {"error": str(exc)})
         return self._send(200, {"ok": True})
+
+    def _uninstall(self, game_id):
+        """Hand a game over to whatever can uninstall it. Takes an id and nothing else: which
+        command that means is worked out here, again, from what Windows has on record now."""
+        game = find_game(game_id)
+        if not game or not _can_uninstall(game):
+            return self._send(404, {"error": "no such installed game"})
+        if STATE["tracker"] and game["id"] in STATE["tracker"].playing():
+            return self._send(400, {"error": f"{game['name']} is running. Close it first"})
+        try:
+            how = uninstall.start(game, uninstall.listed())
+        except (launcher.LaunchError, OSError) as exc:
+            return self._send(400, {"error": str(exc)})
+        print(f"[uninstall] {game['name']} -> {how}")
+        watch_leaving(game)
+        return self._send(200, {"ok": True, "how": how})
 
     def _art(self, game_id, version):
         game = find_game(game_id)

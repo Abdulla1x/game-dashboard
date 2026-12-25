@@ -333,7 +333,7 @@ export async function actions() {
 
   const count = library.games.length;
   more("hide");
-  out.hide = [library.games.length - count, topView().heading() === name, rows().at(-1)];
+  out.hide = [library.games.length - count, topView().heading() === name, rows().at(-2)];
   out.saved = await saved();
   goHome();
   openSettings();

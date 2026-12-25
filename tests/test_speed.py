@@ -16,7 +16,9 @@ from new_page import COUCH_4K, DESK, PageCase  # noqa: E402
 LIMITS = {"move": 8, "move in All games": 8, "next group": 16, "open All games": 16,
           "back": 16, "open a group": 16, "next group's page": 16, "open the board": 16,
           "type a letter": 16, "heart": 16, "tick a game": 16, "open a game": 16,
-          "back from a game": 16, "start Pick for me": 16, "skip Pick for me": 16}
+          "back from a game": 16, "start Pick for me": 16, "skip Pick for me": 16,
+          "open the covers": 16, "move in the covers": 8,
+          "open Free up space": 16, "move in Free up space": 8}
 
 
 class SpeedTest(PageCase):

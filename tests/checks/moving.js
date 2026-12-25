@@ -53,7 +53,7 @@ export function untidy() {
       found.push(`cut off: ${face.textContent.trim().slice(0, 30)}`);
     }
   }
-  for (const name of document.querySelectorAll(".view-settings .row b, .view-check .row u")) {
+  for (const name of document.querySelectorAll(".view-settings .row b, .view-check .row u, .view-space .row u, .words.line")) {
     if (name.checkVisibility({ visibilityProperty: true }) && name.scrollWidth > name.clientWidth + 1) {
       found.push(`cut short: ${name.textContent}`);
     }

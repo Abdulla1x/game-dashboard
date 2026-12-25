@@ -14,6 +14,7 @@ import {
 } from "/navigate.js";
 import { openPick } from "/pick.js";
 import { showFilter } from "/screens.js";
+import { openSpace } from "/space.js";
 import { startGame } from "/start-game.js";
 import { askName, openSearch } from "/typing.js";
 
@@ -135,6 +136,12 @@ export const SCREENS = {
     await until(() => !topView().looking);
   },
   "an own cover": () => { topView().goTo("way:own"); press("Enter"); },
+  "free up space": async () => {
+    goHome();
+    openSpace();
+    await until(() => document.querySelector(".view-space .drives b"));
+  },
+  "asking once more": () => press("Enter"),
   "did not start": async () => {
     under(8, (id) => startGame(gameOf(id)));
     await until(() => topView().state !== "asking");
