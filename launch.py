@@ -23,7 +23,7 @@ def launch(game):
         raise LaunchError(f"{game['name']} has no launch command")
 
     if kind == "url":
-        _open_url(value)
+        open_url(value)
         return value
 
     if kind == "shell":
@@ -42,7 +42,7 @@ def launch(game):
     raise LaunchError(f"unknown launch kind: {kind}")
 
 
-def _open_url(url):
+def open_url(url):
     if hasattr(os, "startfile"):
         os.startfile(url)  # Windows
     else:
@@ -94,6 +94,23 @@ def _shell_execute(path, params, cwd):
     if (result or 0) > 32:   # documented success test; the value is not a real handle
         return 0
     return ctypes.get_last_error() or result or 1
+
+
+def run_uninstaller(program, params):
+    """Start an uninstaller the way Windows does, which can ask for permission."""
+    code = _shell_execute(winpath.native(program), params, os.path.dirname(winpath.native(program)))
+    if code == _CANCELLED:
+        raise LaunchError("needs permission, and the Windows prompt was declined")
+    if code:
+        raise LaunchError(f"Windows could not start the uninstaller (error {code})")
+
+
+def show_folder(game):
+    """Open Explorer with the game's whole folder selected."""
+    folder = game.get("install_dir")
+    if not folder or not winpath.exists(folder):
+        raise LaunchError(f"{game['name']} has no folder on disk")
+    _spawn(["explorer.exe", f"/select,{winpath.windows(folder)}"], cwd=None)
 
 
 def reveal(game):

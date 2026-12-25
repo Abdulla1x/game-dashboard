@@ -1,9 +1,9 @@
 // What is in the library besides installed games: not installed ones, launchers and tools, entries
 // somebody adds, and the list of what may be wrong.
 
-import { ABSENT, TOOLS, gameOf, gamesOf, library, pickSources, toCheck } from "/new/library.js";
-import { goHome, openAll, openGame, openSettings, topView } from "/new/navigate.js";
-import { findGames } from "/new/search.js";
+import { ABSENT, TOOLS, gameOf, gamesOf, library, pickSources, toCheck } from "/library.js";
+import { goHome, openAll, openGame, openSettings, topView } from "/navigate.js";
+import { findGames } from "/search.js";
 import { untidy } from "./moving.js";
 import { frames, press, saved, showOnly, until } from "./tools.js";
 

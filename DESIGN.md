@@ -312,13 +312,30 @@ starts with it, then names containing it. Accents and punctuation are ignored.
 ## Settings
 
 - One list, in the order of how often something is needed: screen, sound, library, accounts, this dashboard.
-- While the page from before still exists, the last row opens it.
 - **Everything saves at once**, and there is no Save button. The one exception is adding a game, which is nothing until
   it has a path and a name.
 - **A key is never shown.** Typing it shows dots, and afterwards the row says Saved. An empty box never removes one:
   that is a row of its own, and it asks once more.
 - **Check the library** has one line for each doubt, with what to do about it on the right.
 - **With no games yet**, Home says so and offers the folders, adding one by hand, and looking again.
+
+## Choosing a cover
+
+- A screen of its own, with the covers in the same grid as All games. Above them: Automatic, Own file, and the name
+  that is searched for.
+- **Choosing saves at once and stays on the screen**, so another one is one press away. Only the chosen cover
+  has a tick. The others have no empty box, because that would cover the art.
+- Where nothing came from is said in one line, with what to do about it. Never an empty screen without a next step.
+
+## Free up space
+
+- One line for each game, the largest first: name, size and last played, and one button on the right. The free space of
+  each drive is above the list.
+- **It opens on a name, not on a button.** Pressing twice too often then opens a page and no uninstaller.
+- **The button asks once more and says what takes over.** The line explains what will happen meanwhile. Moving away
+  forgets the question.
+- **A game without an uninstaller says Open folder**, and warns that saves may be inside. The word Uninstall is only
+  used where something really uninstalls.
 
 ## Pick for me
 

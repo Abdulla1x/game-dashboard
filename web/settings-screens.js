@@ -16,6 +16,7 @@ import {
   toggleFullScreen, topView,
 } from "./navigate.js";
 import { title } from "./screens.js";
+import { measureSizes, openSpace, unmeasured } from "./space.js";
 import { SCREENS, TEXTS, TILES, chosen, clamp, size } from "./sizes.js";
 import { play } from "./sounds.js";
 import { askName } from "./typing.js";
@@ -94,17 +95,16 @@ function lastScan() {
   return `Last: ${day === dayOf(Date.now() / 1000) ? time(library.scanned) : day}`;
 }
 
-/** Starting something that goes on by itself. */
-const work = (name, isBusy, text) => () => {
-  if (isBusy) return;
+function rescan() {
+  if (library.scanning) return;
   play("open");
-  message(text);
-  startWork(name);
-};
+  message("Looking for games. New ones appear by themselves.");
+  startWork("rescan");
+}
 
 function libraryRows() {
   const { scanning, sizing } = library;
-  const unmeasured = library.games.filter((game) => game.hasFolder && !game.bytes).length;
+  const left = unmeasured();
   const folderCount = server && foldersOf(server.config).length;
   const unsure = new Set(toCheck().map(({ game }) => game.id)).size;
   return [
@@ -126,14 +126,13 @@ function libraryRows() {
         change({ include_owned: on });
       }) : { value: "…" }],
     ["rescan", "Look for new games", {
-      value: lastScan(), dim: scanning,
-      press: work("rescan", scanning, "Looking for games. New ones appear by themselves."),
+      value: lastScan(), dim: scanning, press: rescan,
     }],
     ["sizes", "Measure sizes", {
-      value: sizing ? "Measuring" : unmeasured ? `${unmeasured} to do` : "All measured",
-      dim: sizing || !unmeasured,
-      press: work("sizes", sizing || !unmeasured, "Measuring folders. This can take a few minutes."),
+      value: sizing ? "Measuring" : left ? `${left} to do` : "All measured",
+      dim: sizing || !left, press: measureSizes,
     }],
+    ["space", "Free up space", { value: "Choose", press: openSpace }],
   ];
 }
 
@@ -210,8 +209,6 @@ function dashboardRows() {
       "Port", String(now.port), async (typed) => (
         typed === String(now.port) || await save({ port: typed })) && (() => play("add")),
       { longest: 5, note: "Only when another program uses this one. From 1024 to 65535." }) }],
-    // The dashboard's window has no address bar, so without this nobody could get there.
-    ["old", "Old page", { value: "Open", press: () => { location.href = "/old"; } }],
   ];
 }
 

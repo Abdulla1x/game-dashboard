@@ -1,4 +1,4 @@
-"""Which page is at which address, now that the new one is the main page."""
+"""Which page is at which address, and what the shortcut opens."""
 
 import http.client
 import os
@@ -36,24 +36,21 @@ class AddressTest(unittest.TestCase):
         for address in ("/", "/index.html", "/?anything"):
             status, page, _ = self.get(address)
             self.assertEqual(status, 200)
-            self.assertIn("/new/main.js", page, address)
+            self.assertIn("/main.js", page, address)
 
-    def test_the_old_page_is_still_there_and_leads_back(self):
-        status, page, _ = self.get("/old")
-        self.assertEqual(status, 200)
-        self.assertIn("/app.js", page)
-        self.assertIn('href="/">New page', page)
-        self.assertIn('href="/old"', self.get("/review.html")[1])
+    def test_the_old_page_is_gone(self):
+        for address in ("/old", "/app.js", "/review.html"):
+            self.assertEqual(self.get(address)[0], 404, address)
 
     def test_new_leads_to_the_main_page_and_browsers_do_not_keep_that(self):
         for address in ("/new", "/new/"):
             status, _, answer = self.get(address)
             self.assertEqual((status, answer.getheader("Location"), answer.getheader("Cache-Control")),
                              (302, "/", "no-store"))
-        self.assertEqual(self.get("/new/main.js")[0], 200)
+        self.assertEqual(self.get("/main.js")[0], 200)
 
     def test_no_page_for_another_site(self):
-        for address in ("/", "/old", "/new"):
+        for address in ("/", "/new"):
             self.assertEqual(self.get(address, Origin="http://example.com")[0], 403)
             self.assertEqual(self.get(address, Host="example.com")[0], 403)
 

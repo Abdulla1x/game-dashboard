@@ -64,6 +64,8 @@ const HINTS = {
   hidden: [["ok", "Open"], BACK, GROUPS],
   folders: [["ok", "Choose"], BACK],
   check: [["ok", "Choose"], BACK],
+  space: [["ok", "Choose"], BACK],
+  covers: [["ok", "Choose"], BACK, SEARCH],
   game: [["ok", "Choose"], BACK, FAVOURITE, SEARCH, GROUPS],
   start: [["ok", "Choose"], BACK],
   pick: [["ok", "Choose"], BACK, ["pick", "Pick again"], FAVOURITE, GROUPS],

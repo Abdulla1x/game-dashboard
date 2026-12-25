@@ -17,14 +17,18 @@ import os
 import posixpath
 import re
 import shlex
+import socket
 import threading
 import time
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from shutil import disk_usage
 from urllib.parse import parse_qs, urlparse
 
+import alone
 import art
 import config
+import covers
 import detect
 import exefind
 import groups
@@ -34,6 +38,7 @@ import playtime
 import scan
 import steamhours
 import storeinfo
+import uninstall
 import view
 import winpath
 from scanners import shortcuts as shortcut_scanner
@@ -52,6 +57,7 @@ STATE = {
     "scanning": False,
     "again": False,      # something changed during a scan, so one more follows it
     "sizing": False,
+    "leaving": set(),    # ids of games an uninstaller was started for
     # The port actually bound, which --port can move off the configured one. The
     # request guard compares the Host header against it.
     "port": None,
@@ -162,13 +168,11 @@ def games_payload():
     out = []
     for game in STATE["library"].get("games", []):
         played, last_played = _history(stats, game, steam)
-        art_kind, art_version = art.cache_state(game, STATE["cfg"])
         out.append({
             **game,
             "running": game["id"] in playing,
             "playing_since": playing.get(game["id"]),
-            "art_kind": art_kind,
-            "art_version": art_version,
+            "art_version": art.version(game, STATE["cfg"]),
             "pictures": pictures.state(game, STATE["cfg"]),
             "playtime_seconds": played,
             "last_played": last_played,
@@ -176,7 +180,6 @@ def games_payload():
     return {
         "generated": STATE["library"].get("generated", 0),
         **working,
-        "groups": [g["name"] for g in STATE["groups"] if not g["hidden"]],
         "group_details": STATE["groups"],
         "games": out,
     }
@@ -231,6 +234,59 @@ def _compute_sizes():
     finally:
         with _lock:
             STATE["sizing"] = False
+
+
+# -- free up space ---------------------------------------------------------
+
+_LOOK_AGAIN = 5.0          # seconds between looks whether a game is gone
+_LEAVING_FOR = 30 * 60.0   # uninstalling can take a while, or be called off
+
+
+def _can_uninstall(game):
+    """Installed games only: uninstalling a launcher would take its games with it."""
+    return (game.get("installed", True) and game.get("type", "game") == "game"
+            and bool(game.get("install_dir")) and not game.get("missing"))
+
+
+def space_payload():
+    """Free space on the drives with games, and how each game could be uninstalled.
+
+    The page gets to know the kind only, never the command.
+    """
+    games = [g for g in STATE["library"].get("games", []) if _can_uninstall(g)]
+    entries = uninstall.listed()
+    drives = []
+    for drive in sorted({winpath.drive_of(g["install_dir"]).upper() for g in games
+                         if g.get("install_dir") and winpath.drive_of(g["install_dir"])}):
+        try:
+            total, _, free = disk_usage(winpath.native(f"{drive}:\\"))
+        except OSError:
+            continue   # not connected
+        drives.append({"name": drive, "free": free, "total": total})
+    return {"drives": drives, "ways": {g["id"]: uninstall.way(g, entries)["how"] for g in games}}
+
+
+def _watch_leaving(game):
+    """Scan once when a game that is being uninstalled is gone, so that it leaves the page."""
+    try:
+        end = time.monotonic() + _LEAVING_FOR
+        while time.monotonic() < end:
+            time.sleep(_LOOK_AGAIN)
+            if uninstall.is_gone(game):
+                time.sleep(_LOOK_AGAIN)   # its program goes before the rest of the folder does
+                start_scan()
+                return
+    finally:
+        with _lock:
+            STATE["leaving"].discard(game["id"])
+
+
+def watch_leaving(game):
+    with _lock:
+        if game["id"] in STATE["leaving"]:
+            return
+        STATE["leaving"].add(game["id"])
+    threading.Thread(target=_watch_leaving, args=(dict(game),), daemon=True).start()
 
 
 # -- request validation --------------------------------------------------
@@ -972,10 +1028,6 @@ class Handler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query)
 
         if route in ("/", "/index.html"):
-            return self._send_file(os.path.join(config.WEB_DIR, "new", "index.html"))
-
-        # The page from before, kept for a while in case something is missing from the new one.
-        if route == "/old":
             return self._send_file(os.path.join(config.WEB_DIR, "index.html"))
 
         # Where the new page was while it was being built. Not a permanent redirect: a browser
@@ -995,8 +1047,17 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/picture/source":
             return self._picture_source(query.get("id", [""])[0], query.get("kind", [""])[0])
 
+        if route == "/api/covers":
+            return self._covers(query.get("id", [""])[0], query.get("name", [""])[0])
+
+        if route == "/api/covers/small":
+            return self._small_cover(query.get("key", [""])[0])
+
         if route == "/api/candidates":
             return self._candidates(query.get("id", [""])[0])
+
+        if route == "/api/space":
+            return self._send(200, space_payload())
 
         if route == "/api/settings":
             return self._send(200, settings_payload())
@@ -1016,7 +1077,7 @@ class Handler(BaseHTTPRequestHandler):
         target = os.path.join(config.WEB_DIR, rel)
         if not _within(config.WEB_DIR, target) or not os.path.isfile(target):
             return self._send(404, {"error": "not found"})
-        # Kept but always checked: a day-old app.js talking to an updated server breaks in
+        # Kept but always checked: a day-old main.js talking to an updated server breaks in
         # ways that look like bugs, and on loopback the check costs nothing.
         return self._send_file(target, cache=True, extra={"Cache-Control": "no-cache"})
 
@@ -1033,6 +1094,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._launch(payload.get("id"))
         if route == "/api/reveal":
             return self._reveal(payload.get("id"))
+        if route == "/api/uninstall":
+            return self._uninstall(payload.get("id"))
         if route == "/api/rescan":
             start_scan()
             return self._send(200, {"ok": True, "scanning": True})
@@ -1088,6 +1151,22 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": str(exc)})
         return self._send(200, {"ok": True})
 
+    def _uninstall(self, game_id):
+        """Hand a game over to whatever can uninstall it. Takes an id and nothing else: which
+        command that means is worked out here, again, from what Windows has on record now."""
+        game = find_game(game_id)
+        if not game or not _can_uninstall(game):
+            return self._send(404, {"error": "no such installed game"})
+        if STATE["tracker"] and game["id"] in STATE["tracker"].playing():
+            return self._send(400, {"error": f"{game['name']} is running. Close it first"})
+        try:
+            how = uninstall.start(game, uninstall.listed())
+        except (launcher.LaunchError, OSError) as exc:
+            return self._send(400, {"error": str(exc)})
+        print(f"[uninstall] {game['name']} -> {how}")
+        watch_leaving(game)
+        return self._send(200, {"ok": True, "how": how})
+
     def _art(self, game_id, version):
         game = find_game(game_id)
         if not game:
@@ -1112,7 +1191,7 @@ class Handler(BaseHTTPRequestHandler):
                 {"Cache-Control": "no-cache"} if version.startswith("0-") else None))
         return self._send(
             200, art.placeholder_svg(game["name"]), "image/svg+xml",
-            {"Cache-Control": "no-cache", "X-Art-Kind": kind},
+            {"Cache-Control": "no-cache"},
         )
 
     def _picture(self, game_id, kind, version):
@@ -1158,6 +1237,28 @@ class Handler(BaseHTTPRequestHandler):
         except pictures.Refused as exc:
             return self._send(exc.status, {"error": str(exc)})
         return self._send(200, {"ok": True, "pictures": pictures.state(game, STATE["cfg"])})
+
+    def _covers(self, game_id, name):
+        """What the cover picker shows. Only a name goes in, and only keys come out."""
+        game = find_game(game_id)
+        if not game:
+            return self._send(404, {"error": "no such game"})
+        try:
+            name = _v_app_name(name) if name.strip() else game["name"]
+        except Invalid as exc:
+            return self._send(400, {"error": str(exc)})
+        return self._send(200, dict(covers.look(game, STATE["cfg"], name), name=name))
+
+    def _small_cover(self, key):
+        try:
+            payload = covers.small(key)
+        except storeinfo.Unreachable as exc:
+            print(f"[covers] {exc}")
+            return self._send(503, {"error": "could not reach the store"})
+        if not payload:
+            return self._send(404, {"error": "no such picture"})
+        return self._send(200, payload, pictures.sniff(payload)[1], {
+            "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
 
     def _candidates(self, game_id):
         game = find_game(game_id)
@@ -1372,10 +1473,7 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(checked, list) or any(c not in scan.CHECKED for c in checked):
             return self._send(400, {"error": f"checked must be some of: {', '.join(scan.CHECKED)}"})
         if payload.get("groups") is not None:
-            try:
-                payload = dict(payload, groups=_v_groups(payload["groups"]))
-            except Invalid as exc:
-                return self._send(400, {"error": str(exc)})
+            return self._send(400, {"error": "groups are chosen through /api/games"})
 
         if payload.get("art"):
             art_path = payload["art"]
@@ -1383,10 +1481,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "cover art must be an image file"})
             if not _is_image_file(winpath.native(art_path)):
                 return self._send(400, {"error": "that file is not a readable image"})
+        if payload.get("cover"):
+            cover = covers.chosen(payload["cover"])
+            if not cover:
+                return self._send(400, {"error": "that cover is not on offer any more. Look again"})
+            payload = dict(payload, cover=cover)
 
         with editing_overrides() as overrides:
             rule = _rule(overrides, game_id)
-            for field in ("name", "exe", "steam_appid", "art", "hidden", "companions", "type",
+            # There is one cover, so choosing one kind takes the other back.
+            for one, other in (("cover", "art"), ("art", "cover")):
+                if payload.get(one):
+                    rule.pop(other, None)
+            for field in ("name", "exe", "steam_appid", "art", "cover", "hidden", "companions", "type",
                           "checked"):
                 if field in payload:
                     value = payload[field]
@@ -1394,15 +1501,13 @@ class Handler(BaseHTTPRequestHandler):
                         rule.pop(field, None)
                     else:
                         rule[field] = value
-            if payload.get("groups") is not None:
-                groups.put(rule, game.get("moods") or [], STATE["groups"], payload["groups"])
-            elif "groups" in payload:
+            if "groups" in payload:
                 rule.pop("groups", None)   # back to the automatic moods. Own groups stay
             groups.tidy(overrides, game_id)
             config.write_json(config.OVERRIDES_JSON, overrides)
 
             # Re-apply in place so the UI updates without a full rescan.
-            if "steam_appid" in payload or "art" in payload:
+            if {"steam_appid", "art", "cover"} & set(payload):
                 art.forget(game_id)
             scan.restore(game)
             scan.enrich(scan.apply_overrides([game], overrides), overrides)
@@ -1469,19 +1574,57 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, {"ok": True, "name": name, "group_details": listed})
 
 
+class Server(ThreadingHTTPServer):
+    """Never shares its port. Python asks for that by default, and on Windows it means that a
+    second program can take the same port while the first one is still answering on it."""
+
+    allow_reuse_address = os.name != "nt"
+    daemon_threads = True
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):   # Windows only
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+_PORT_WAIT = 8.0   # seconds. Windows can keep a port for a moment after a restart
+
+
+def _take_port(port):
+    """The server, listening on `port`. Raises OSError when another program keeps it."""
+    deadline = time.monotonic() + _PORT_WAIT
+    while True:
+        try:
+            return Server(("127.0.0.1", port), Handler)
+        except OSError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.25)
+
+
 def serve(port=None, open_browser=False):
+    """Run until stopped. Returns False, with nothing touched, when it cannot start."""
     config.safe_console()
     config.ensure_dirs()
     cfg = config.load()
     port = port or cfg["port"]
 
+    # Before the tracker: it writes to data/ from its first look on.
+    if not alone.claim():
+        print("[server] a dashboard is already running")
+        return False
+    try:
+        httpd = _take_port(port)
+    except OSError as exc:
+        alone.release()
+        print(f"[server] port {port} is in use by another program ({exc})")
+        return False
+    STATE["port"] = port
+    print(f"[server] http://127.0.0.1:{port}")
+
     STATE["tracker"] = playtime.Tracker(cfg.get("playtime_poll_seconds", 15),
                                         lambda: STATE["library"].get("games", []))
     STATE["tracker"].start()
-
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    STATE["port"] = port
-    print(f"[server] http://127.0.0.1:{port}")
 
     # Bind first, scan second. A first run with no data/library.json can spend minutes
     # inside owned_steam's store lookups, and doing that before the socket exists means
@@ -1503,6 +1646,8 @@ def serve(port=None, open_browser=False):
         print("\n[server] stopped")
     finally:
         httpd.server_close()
+        alone.release()
+    return True
 
 
 if __name__ == "__main__":
@@ -1512,4 +1657,4 @@ if __name__ == "__main__":
     ap.add_argument("--port", type=int)
     ap.add_argument("--open", action="store_true", help="open a browser on start")
     args = ap.parse_args()
-    serve(args.port, args.open)
+    raise SystemExit(0 if serve(args.port, args.open) else 1)

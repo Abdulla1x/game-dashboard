@@ -1,7 +1,7 @@
 // Settings that decide what is found: folders, keys, scanning, and the first start.
 
-import { library } from "/new/library.js";
-import { goHome, openSettings, topView } from "/new/navigate.js";
+import { library } from "/library.js";
+import { goHome, openSettings, topView } from "/navigate.js";
 import { frames, press, until, wait } from "./tools.js";
 import { untidy } from "./moving.js";
 
@@ -161,15 +161,6 @@ export async function scanning() {
   await until(() => said().includes("Restart"));
   out.port = [value("port"), library.scanning];
   return out;
-}
-
-/** Leaves this page, so what it returns has to be sent first. */
-export async function toTheOldPage() {
-  goHome();
-  openSettings();
-  go("setting:old");
-  setTimeout(() => press("Enter"), 300);
-  return [topView().selected.title, topView().selected.value];
 }
 
 export async function firstStart() {

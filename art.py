@@ -9,7 +9,7 @@ servers, by the appid the scan settled on -> SteamGridDB (needs a key) -> a lett
 Steam header -> a card generated from the executable's own icon -> generated placeholder.
 Each hit is cached under data/art/, and `art_sources.json` records what it was made from.
 
-Results carry a `kind` so the UI can style them differently. Everything except
+Results carry a `kind`, which says whether it is a real cover. Everything except
 `placeholder` fills the tile edge to edge: a `cover` is real 2:3 art, while a `card` is
 drawn here from the exe's 256px icon on a colour sampled from that icon. Bare `icon` is
 only reached when the icon exists but could not be decoded to build a card from.
@@ -29,6 +29,7 @@ import urllib.request
 
 import config
 import peicon
+import storeinfo
 import titles
 import winpath
 import winshell
@@ -176,33 +177,50 @@ def reset_network_state():
     _sgdb_offline = False
 
 
-def _sgdb_get(url, key):
-    """GET a SteamGridDB endpoint. Returns the `data` payload, or None."""
-    global _sgdb_offline
-    if _sgdb_offline:
-        return None
-    headers = dict(_UA)
-    headers["Authorization"] = f"Bearer {key}"
+class KeyRefused(Exception):
+    """SteamGridDB does not accept the saved key."""
+
+
+def _sgdb_ask(url, key):
+    """The `data` of a SteamGridDB answer, or None when it has nothing there.
+
+    Raises KeyRefused or storeinfo.Unreachable. Neither ever contains the key.
+    """
     try:
-        req = urllib.request.Request(url, headers=headers)
+        req = urllib.request.Request(url, headers={**_UA, "Authorization": f"Bearer {key}"})
         with urllib.request.urlopen(req, timeout=20) as resp:
             payload = json.load(resp)
     except urllib.error.HTTPError as exc:
         if exc.code in (401, 403):
-            print("[art] SteamGridDB rejected the key; disabling for this run")
-            _sgdb_offline = True
-        return None
+            raise KeyRefused("SteamGridDB does not accept the key")
+        if exc.code == 404:
+            return None
+        raise storeinfo.Unreachable(f"SteamGridDB answered {exc.code}")
     except (urllib.error.URLError, OSError, ValueError) as exc:
-        # A DNS failure means the host is unreachable from here; stop retrying it for
-        # every remaining game rather than paying the timeout 300 times.
-        print(f"[art] SteamGridDB unreachable ({exc}); disabling for this run")
-        _sgdb_offline = True
-        return None
+        raise storeinfo.Unreachable(f"SteamGridDB: {exc}")
     return payload.get("data") if isinstance(payload, dict) else None
 
 
+def _sgdb_get(url, key):
+    """_sgdb_ask for the automatic covers: None on any problem, and then none for the rest of
+    the run, rather than paying the timeout for every remaining game."""
+    global _sgdb_offline
+    if _sgdb_offline:
+        return None
+    try:
+        return _sgdb_ask(url, key)
+    except (KeyRefused, storeinfo.Unreachable) as exc:
+        print(f"[art] {exc}; not asking again in this run")
+        _sgdb_offline = True
+        return None
+
+
+def _sgdb_key(cfg):
+    return (cfg.get("steamgriddb_key") or "").strip()
+
+
 def _steamgriddb_cover(game, cfg, dest):
-    key = (cfg.get("steamgriddb_key") or "").strip()
+    key = _sgdb_key(cfg)
     if not key:
         return False
 
@@ -214,7 +232,7 @@ def _steamgriddb_cover(game, cfg, dest):
             gid = found.get("id")
 
     if not gid:
-        term = urllib.parse.quote(game["name"])
+        term = urllib.parse.quote(game["name"], safe="")
         results = _sgdb_get(_SGDB_SEARCH.format(term=term), key) or []
         for item in results:
             if not isinstance(item, dict) or not item.get("id"):
@@ -234,6 +252,56 @@ def _steamgriddb_cover(game, cfg, dest):
         if url and _download(url, dest):
             return True
     return False
+
+
+def steamgriddb_offers(name, appid, cfg):
+    """[(title, author, address, small address)] of everything SteamGridDB has, for the picker.
+
+    The game Steam's number stands for comes first, then the best three by name: somebody looks
+    at the pictures, so a wrong game among them does no harm.
+    """
+    key = _sgdb_key(cfg)
+    if not key:
+        raise KeyRefused("no key")
+    games = {}
+    if appid:
+        found = _sgdb_ask(_SGDB_BY_STEAM.format(appid=appid), key)
+        if isinstance(found, dict) and found.get("id"):
+            games[found["id"]] = found.get("name") or name
+    results = _sgdb_ask(_SGDB_SEARCH.format(term=urllib.parse.quote(name, safe="")), key) or []
+    for item in [r for r in results if isinstance(r, dict) and r.get("id")][:3]:
+        games.setdefault(item["id"], item.get("name") or name)
+    out = []
+    for gid, title in games.items():
+        for grid in _sgdb_ask(_SGDB_GRIDS.format(gid=gid), key) or []:
+            if isinstance(grid, dict) and trusted(grid.get("url")):
+                small = grid.get("thumb")
+                author = (grid.get("author") or {}).get("name") or ""
+                out.append((title, author, grid["url"], small if trusted(small) else grid["url"]))
+    return out
+
+
+# -- a cover somebody chose ----------------------------------------------
+
+_PICTURE_HOSTS = ("shared.cloudflare.steamstatic.com", "cdn.cloudflare.steamstatic.com",
+                  "store-images.s-microsoft.com")
+
+
+def trusted(url):
+    """Whether this is the address of a picture at one of the places covers come from. The
+    dashboard fetches what a rule names, so a rule must not be able to name anything else."""
+    try:
+        parts = urllib.parse.urlsplit(url if isinstance(url, str) else "")
+        host, port = parts.hostname or "", parts.port
+    except ValueError:
+        return False
+    return (parts.scheme == "https" and port is None and not parts.username
+            and (host in _PICTURE_HOSTS or host.endswith(".steamgriddb.com")))
+
+
+def cover_key(url):
+    """A short name for an address. The page only ever sees and sends this."""
+    return hashlib.sha1(url.encode("utf-8")).hexdigest()[:16]
 
 
 def _package_logo(install_dir):
@@ -460,9 +528,11 @@ def _sources(game, cfg):
     When it changes there is something new to try: the match was corrected, Epic supplied
     art, or a SteamGridDB key was saved.
     """
-    key = (cfg.get("steamgriddb_key") or "").strip()
+    key = _sgdb_key(cfg)
     parts = (game.get("steam_appid"), game.get("art_url"), " ".join(game.get("covers") or []),
              game.get("art_override"), key)
+    if game.get("cover_chosen"):   # only then, or every picture there is would count as outdated
+        parts += (game["cover_chosen"]["url"],)
     return hashlib.md5(repr(parts).encode("utf-8")).hexdigest()[:10]
 
 
@@ -520,45 +590,28 @@ def forget(game_id):
 # -- public --------------------------------------------------------------
 
 
-def cache_state(game, cfg):
-    """(kind, version) for art already on disk, without resolving anything.
+def version(game, cfg):
+    """What goes into the address of a game's art, without resolving anything.
 
-    Called for every game on every /api/games, so it must never touch the network.
-    `kind` is None when nothing is cached yet and the client should wait and see what
-    /api/art actually returns.
-
-    `version` goes into the image address, so the browser asks again exactly when the
-    answer may differ: the file changed, or there is a new source to try. It starts with
-    "0-" when nothing is saved, which the server takes as "do not cache this".
+    The browser asks again exactly when the answer may differ: the file changed, or there is a
+    new source to try. It starts with "0-" when nothing is saved, which the server takes as
+    "do not cache this". Called for every game on every /api/games, so it must never touch
+    the network.
     """
-    jpg, png, card, miss = _paths(game["id"])
     newest = 0
-    for path in (jpg, png, card, miss):
+    for path in _paths(game["id"]):
         try:
             newest = max(newest, int(os.path.getmtime(path)))
         except OSError:
             pass
-
-    if game.get("art_override"):
-        kind = "cover"
-    elif os.path.exists(jpg):
-        kind = "cover"
-    elif os.path.exists(card):
-        kind = "card"
-    elif os.path.exists(png):
-        # The .png is the raw icon a card gets built from, not something served on its
-        # own. Claiming "icon" here would style the tile for a 32px icon and then get a
-        # full-size card, so say nothing and let the image settle it once it loads.
-        kind = None
-    elif os.path.exists(miss):
-        kind = "placeholder"
-    else:
-        kind = None
-    return kind, f"{newest}-{_sources(game, cfg)}"
+    return f"{newest}-{_sources(game, cfg)}"
 
 
 def _find_cover(game, cfg, dest):
     """Path to a real portrait cover, downloading to `dest` if need be, or None."""
+    chosen = game.get("cover_chosen")
+    if chosen and _download(chosen["url"], dest):
+        return dest
     appid = game.get("steam_appid")
     if appid:
         local = _local_steam_cover(cfg, appid)

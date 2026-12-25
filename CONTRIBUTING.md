@@ -33,9 +33,11 @@ and starts executables. Do not change the bind address, add CORS headers, or add
 New POST routes go through the same guard as the existing ones, and any value arriving over
 HTTP that reaches the filesystem gets validated at the boundary.
 
-**Do not rebuild the old page's grid.** `web/app.js` reuses one DOM node per game id because
-recreating `<img>` elements makes the whole library blink. If you add a rendered field, add
-it to `signature()` too. See [ARCHITECTURE.md](ARCHITECTURE.md).
+**Do not rebuild tiles.** The page keeps one DOM node per tile, because recreating `<img>` elements
+makes the whole library blink. If you draw something new about a game, add it to `visibleParts` in
+`web/library.js`. See [ARCHITECTURE.md](ARCHITECTURE.md).
+
+**Never delete, start or uninstall in a test.** The fakes for all of that are in `tests/new_page.py`.
 
 **Verify on Windows.** Development from WSL is supported and useful, but the two
 environments genuinely disagree — Xbox app IDs only resolve in the Windows context, and

@@ -3,12 +3,14 @@
 import { ask } from "./ask.js";
 import { message } from "./bar.js";
 import { changeGame, removeApp } from "./changes.js";
+import { openCovers } from "./covers.js";
 import { gameOf, isMine, library, megabytes, moodsChosen } from "./library.js";
 import { openAddApp } from "./library-screens.js";
 import { openMenu } from "./menus.js";
-import { back } from "./navigate.js";
+import { back, isOpen } from "./navigate.js";
 import { plain } from "./search.js";
 import { play } from "./sounds.js";
+import { askSpace, pressUninstall, uninstallText } from "./space.js";
 import { askName } from "./typing.js";
 
 const MOST_WITH = 8;     // the server's limit too
@@ -32,8 +34,8 @@ export function openActions(id) {
         value: game.programChosen ? fileOf(game.program) : "Automatic", press: () => openPrograms(game) },
       // An entry somebody added has its name in the entry itself, so it is edited there.
       !game.userAdded && { key: "rename", title: "Rename", press: () => rename(game) },
-      { key: "cover", title: "Own cover", value: game.ownCover ? fileOf(game.ownCover) : "None",
-        press: () => chooseCover(game) },
+      { key: "cover", title: "Cover", value: game.ownCover ? fileOf(game.ownCover)
+        : game.coverChosen ? "Chosen" : "Automatic", press: () => openCovers(id) },
       // Launchers and tools have no title from Steam, only the number that decides their cover.
       { key: "steam", title: "Steam match", value: game.storeTitle || String(game.appid || "None"),
         press: () => matchSteam(game) },
@@ -43,10 +45,20 @@ export function openActions(id) {
         press: () => automaticGroups(game) },
       { key: "hide", title: hidden ? "Show in the library" : "Hide from the library",
         press: () => hide(game) },
-      game.userAdded && { key: "remove", title: view?.sure ? "Sure? Remove it" : "Remove",
+      mine && game.hasFolder && !game.missing && { key: "uninstall",
+        ...uninstallRow(view, game), press: () => pressUninstall(view, game) },
+      game.userAdded && { key: "remove", title: view?.sure === "remove" ? "Sure? Remove it" : "Remove",
         press: () => remove(view, game) },
     ].filter(Boolean);
   });
+  // An answer that is there already is good enough: the server looks again before it starts anything.
+  askSpace().then(() => { if (isOpen(view)) view.layOut(); });
+}
+
+function uninstallRow(view, { id }) {
+  const { title, about } = uninstallText(id, view?.sure === id);
+  return { title: title === "Open folder" ? "Uninstall" : title,
+    value: title === "Open folder" ? "No uninstaller" : about };
 }
 
 const KIND_NAMES = { game: "Game", launcher: "Launcher", tool: "Tool" };
@@ -71,8 +83,8 @@ async function automaticGroups({ id }) {
 
 /** Only takes it out of the list. Nothing on the disk is touched. */
 async function remove(view, { id, name }) {
-  if (!view.sure) {
-    view.sure = true;
+  if (view.sure !== "remove") {
+    view.sure = "remove";
     view.layOut();
     return;
   }
@@ -174,7 +186,7 @@ function typePath(game, choose) {
   }, { longest: LONGEST_PATH, note: "It has to be in the game's folder. Ctrl+V pastes." });
 }
 
-// -- name, cover and Steam ------------------------------------------------------
+// -- name and Steam ------------------------------------------------------
 
 const DONE = () => play("add");
 
@@ -182,13 +194,6 @@ function rename({ id, name }) {
   askName(`Rename ${name}`, name, async (typed) => (
     typed === name || await changeGame(id, { name: typed || null })) && DONE,
   { longest: LONGEST_NAME, note: "Leave it empty to get the automatic name back." });
-}
-
-function chooseCover({ id, ownCover }) {
-  askName("Path of the cover", ownCover, async (path) => (
-    path === ownCover || await changeGame(id, { art: path || null })) && DONE,
-  { longest: LONGEST_PATH,
-    note: "In File Explorer, use Copy as path on a picture. Then press Ctrl+V here. Empty removes it." });
 }
 
 function matchSteam({ id, appid, storeTitle }) {

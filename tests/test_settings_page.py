@@ -49,15 +49,6 @@ class SettingsPageTest(PageCase):
             "after": True, "selected": "setting:rescan", "sizes": ["1 to do", "All measured"],
             "browser": ["Edge", "edge"], "badPort": "keys", "port": ["8778", False]})
 
-    def test_the_old_page_can_be_reached(self):
-        """The window has no address bar."""
-        self.assertEqual(self.check("toTheOldPage", count=40), ["Old page", "Open"])
-        end = time.time() + 10
-        while "/app.js" not in new_page.visited and time.time() < end:
-            time.sleep(0.05)
-        self.assertIn("/old", new_page.visited)
-        self.assertIn("/app.js", new_page.visited)
-
     def test_the_first_start(self):
         self.assertEqual(self.check("firstStart", count=0), {
             "start": ["No games yet", "Steam, Epic, Xbox an", "Choose game folders"], "fits": [],

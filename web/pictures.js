@@ -7,7 +7,7 @@
  * next time the page opens.
  */
 export function preparePictures({ onChange, onProblem }) {
-  const worker = new Worker("/new/picture-worker.js");
+  const worker = new Worker("/picture-worker.js");
   worker.onmessage = ({ data }) => {
     if (data.error) onProblem?.(data.id, data.kind, data.error, data.left);
     else onChange?.(data.id, data.pictures, data.left);

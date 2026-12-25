@@ -2,7 +2,7 @@
 
 The library is made up, and so are its pictures. A check is a function in tests/checks/: it
 runs in the page, uses the page's own modules, and sends back what it found. Time is real
-here, unlike in test_menu.py, because these checks measure it.
+here, because these checks measure it.
 
     py tests/new_page.py          serves 300 made-up games on port 8799, to look at by hand
 """
@@ -27,7 +27,20 @@ sys.path.insert(0, HERE)
 import groups  # noqa: E402
 import peicon  # noqa: E402
 import server  # noqa: E402
-from test_menu import find_browser  # noqa: E402
+
+
+def find_browser():
+    for name in ("google-chrome", "chromium", "chromium-browser", "chrome", "msedge"):
+        if shutil.which(name):
+            return shutil.which(name)
+    for base in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        for rest in (("Google", "Chrome", "Application", "chrome.exe"),
+                     ("Microsoft", "Edge", "Application", "msedge.exe")):
+            path = os.path.join(os.environ.get(base, ""), *rest)
+            if os.environ.get(base) and os.path.isfile(path):
+                return path
+    return None
+
 
 BROWSER = find_browser()
 CHECKS = os.path.join(HERE, "checks")
@@ -109,6 +122,66 @@ PROGRAMS = [{"path": f"T:\\{folder}{name}", "name": name, "depth": 0, "size": 90
             for folder, name in (("8\\", "Game.exe"), ("8\\bin\\x64\\", "Other.exe"))]
 
 
+def covers_for(name):
+    """Forty covers on Steam, enough to need scrolling. A name with "none" in it has nothing."""
+    if "none" in name.lower():
+        return []
+    return [(n, {"title": f"{name} {n}", "game": True,
+                 "covers": [f"{server.storeinfo.ASSETS}{name}-{n}.jpg"]}) for n in range(1, 41)]
+
+
+def grid_offers(name, appid, cfg):
+    if not server.art._sgdb_key(cfg):
+        raise server.art.KeyRefused("no key")
+    return [(name, "Ann", f"https://cdn2.steamgriddb.com/{name}.png", "https://cdn2.steamgriddb.com/s.png")]
+
+
+def shop_offers(name):
+    raise server.storeinfo.Unreachable("the made-up Microsoft Store never answers")
+
+
+def fetched(url, timeout=25, least=0):
+    small_covers.append(url)
+    if "Broken-2.jpg" in url:
+        return None
+    return made_up_picture("cover", len(small_covers))
+
+
+small_covers = []   # the small pictures the cover picker asked for
+
+
+GB = 2 ** 30
+WAYS = [{"how": "steam", "url": "steam://uninstall/1"}, {"how": "epic", "url": "epic"},
+        {"how": "xbox", "url": "ms-settings:x"}, {"how": "windows"},
+        {"how": "folder"}, {"how": "apps", "url": "ms-settings:y"},
+        {"how": "loadingbay", "run": ("T:\\bay.exe", "loadingbay://uninstall/?gameId=1")}]
+
+
+def way_of(game, entries):
+    """How a made-up game is uninstalled: the last digit decides."""
+    way = WAYS[number(game["id"]) % 10 % len(WAYS)]
+    return dict(way, run=(game["id"], "")) if way["how"] == "windows" else way
+
+
+def handed_over(*what):
+    """Instead of opening a store, an uninstaller or a folder."""
+    handed.append(what[0]["id"] if isinstance(what[0], dict) else what[0])
+
+
+def refused_once(program, params):
+    """An uninstaller that gets its permission the second time. Then its game is gone."""
+    handed_over(program)
+    if params:   # another launcher takes over
+        return
+    if handed.count(program) == 1:
+        raise server.launcher.LaunchError("needs permission, and the Windows prompt was declined")
+    gone.add(program)
+
+
+handed = []   # what would have been opened to uninstall something
+gone = set()  # ids of games that "were uninstalled" since
+
+
 def picture_state(game, cfg):
     i = number(game["id"])
     state = {
@@ -139,7 +212,7 @@ def fake_scan(count, others):
         folders = server.config.load()["scan_roots"]
         scans.append(folders)
         time.sleep(0.5)
-        games = library(count)
+        games = [game for game in library(count) if game["id"] not in gone]
         if any(folder.endswith("New") for folder in folders):
             games.append({**library(1)[0], "id": "folder:T--9000", "name": "Found by scanning"})
         if others:
@@ -178,7 +251,7 @@ class Handler(server.Handler):
         parsed = urlparse(self.path)
         visited.append(parsed.path)
         if parsed.path == "/" and parsed.query:   # with a check to run
-            with open(os.path.join(server.config.WEB_DIR, "new", "index.html"), encoding="utf-8") as fh:
+            with open(os.path.join(server.config.WEB_DIR, "index.html"), encoding="utf-8") as fh:
                 html = fh.read()
             # Headless browsers report a screen of their own invention.
             html = html.replace("<head>", f"""<head><script>
@@ -234,19 +307,34 @@ def serve(count, port=0, view=None, others=False):
         # Nothing on this PC is ever started or opened by a check.
         mock.patch.object(server.launcher, "launch", start),
         mock.patch.object(server.launcher, "reveal", lambda game: None),
+        mock.patch.object(server.launcher, "open_url", handed_over),
+        mock.patch.object(server.launcher, "run_uninstaller", refused_once),
+        mock.patch.object(server.launcher, "show_folder", handed_over),
+        mock.patch.object(server.uninstall, "listed", lambda: []),
+        mock.patch.object(server.uninstall, "way", way_of),
+        mock.patch.object(server.uninstall, "is_gone", lambda game: game["id"] in gone),
+        mock.patch.object(server, "_LOOK_AGAIN", 0.1),
+        mock.patch.object(server, "disk_usage", lambda path: (2000 * GB, 1880 * GB, 120 * GB)),
         mock.patch.object(server.exefind, "candidates", lambda *args, **more: PROGRAMS),
         mock.patch.object(server, "_validate_exe", lambda game, path: (True, path)),
         mock.patch.object(server.storeinfo, "match", lambda asked: {}),
+        mock.patch.object(server.storeinfo, "games_named", covers_for),
+        mock.patch.object(server.storeinfo, "download", fetched),
+        mock.patch.object(server.covers.msstore, "covers_named", shop_offers),
+        mock.patch.object(server.art, "steamgriddb_offers", grid_offers),
         mock.patch.object(server.storeinfo, "items", lambda appids: {}),
         mock.patch.object(groups, "for_tags", lambda tags: ["Story"]),
         mock.patch.object(server.pictures, "state", picture_state),
-        mock.patch.object(server.art, "cache_state", lambda game, cfg: ("cover", "1-a")),
+        mock.patch.object(server.art, "version", lambda game, cfg: "1-a"),
     ]
     for patch in patches:
         patch.start()
     started.clear()
     visited.clear()
     scans.clear()
+    small_covers.clear()
+    handed.clear()
+    gone.clear()
 
     def undo():
         httpd.shutdown()

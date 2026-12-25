@@ -1,12 +1,12 @@
 // Favourites and groups: every way to change them, and whether the server ends up with what
 // is on the screen.
 
-import { choices } from "/new/choices.js";
-import { deleteGroup, putInGroup, setFavourite } from "/new/changes.js";
-import { tileOf } from "/new/engine.js";
-import { openAddGames, openEditGroups } from "/new/group-screens.js";
-import { detailsOf, gamesOf, library, shelfGroups, shownGroups } from "/new/library.js";
-import { goHome, openBoard, openGroup, topView } from "/new/navigate.js";
+import { choices } from "/choices.js";
+import { deleteGroup, putInGroup, setFavourite } from "/changes.js";
+import { tileOf } from "/engine.js";
+import { openAddGames, openEditGroups } from "/group-screens.js";
+import { detailsOf, gamesOf, library, shelfGroups, shownGroups } from "/library.js";
+import { goHome, openBoard, openGroup, topView } from "/navigate.js";
 import { DUALSENSE, frames, plugIn, press, push, saved, shelves, type, until } from "./tools.js";
 
 const at = () => `${topView().name}:${topView().selected?.key ?? ""}`;
@@ -211,7 +211,7 @@ export async function ownGroup() {
 export async function saving() {
   const out = {};
   const real = window.fetch;
-  const { update } = await import("/new/main.js");
+  const { update } = await import("/main.js");
   const ids = library.games.slice(0, 40).map((g) => g.id);
   const count = () => gamesOf("favourites").length;
 
@@ -245,7 +245,7 @@ export async function saving() {
 
   // The group disappears while its page is open.
   window.fetch = real;
-  const { makeGroup } = await import("/new/changes.js");
+  const { makeGroup } = await import("/changes.js");
   await makeGroup("Short");
   openGroup("Short");
   openAddGames("Short");
@@ -257,7 +257,7 @@ export async function saving() {
 
 /** What stays in place while a list is edited under the pointer. */
 export async function manyGroups() {
-  const { makeGroup } = await import("/new/changes.js");
+  const { makeGroup } = await import("/changes.js");
   for (let i = 1; i <= 14; i += 1) await makeGroup(`${"Wide name of group ".repeat(2)}${i}`);
   await putInGroup(library.games.slice(0, 30).map((g) => g.id), order().at(-1), true);
   const out = { board: 0 };

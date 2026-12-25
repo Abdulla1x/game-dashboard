@@ -16,13 +16,12 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import test_pictures  # noqa: E402
-from test_menu import find_browser  # noqa: E402
+from new_page import BROWSER  # noqa: E402
 
 import peicon  # noqa: E402
 import pictures  # noqa: E402
 import server  # noqa: E402
 
-BROWSER = find_browser()
 
 CLEAR, WHITE, INK = (0, 0, 0, 0), (255, 255, 255, 255), (12, 12, 14, 255)
 SHADOW = (0, 0, 0, 200)
@@ -88,7 +87,7 @@ class WorkerTest(test_pictures.PicturesCase):
         state.start()
         self.addCleanup(state.stop)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
-        self.address = f"http://127.0.0.1:{port}/new/pictures.html"
+        self.address = f"http://127.0.0.1:{port}/pictures.html"
 
     def open_page(self):
         argv = [BROWSER, "--headless=new", "--disable-gpu", "--no-first-run",

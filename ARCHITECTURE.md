@@ -129,7 +129,7 @@ Everything chosen is in `overrides.json`, so a scan re-applies it like any other
   `resolve` turns them into today's names. Renaming and deleting also rewrite the name in every
   game's rule, including games on a drive that is not connected.
 - **Own groups are kept apart from moods.** In one list, adding a game to an own group would
-  freeze its automatic moods, and "Automatic" on the review page would throw it out again.
+  freeze its automatic moods, and "Use the automatic groups" would throw it out again.
 - **An own group keeps its colour number**, so no change to one group recolours another.
 - Moods can be hidden but not deleted. Deleting an own group never removes a game.
 - **`config.OVERRIDES_LOCK` is held from reading `overrides.json` to writing it.** Without it, two
@@ -139,8 +139,7 @@ Everything chosen is in `overrides.json`, so a scan re-applies it like any other
 
 `POST /api/games` changes many games at once: `{ids, favourite, add, remove}`. `POST /api/groups`
 makes, renames, deletes, hides and orders groups. Both only accept ids that are in the library
-and groups that exist. `/api/games` sends `groups` as plain names without the hidden ones, which
-is all the old page needs, and the rest as `group_details`.
+and groups that exist. `/api/games` sends the groups as `group_details`.
 
 ## Cover art (`art.py`)
 
@@ -167,13 +166,13 @@ A game with no cover gets a generated full-bleed 2:3 card tinted from its icon's
 colour, kept off both ends of the luminance range so near-black and near-white icons do
 not produce flat grey cards.
 
-## Prepared pictures (`pictures.py`, `web/new/`)
+## Prepared pictures (`pictures.py`, `web/`)
 
 The page needs a small cover, a wide scene, a trimmed logo and a page colour for every
 installed game. What is not an installed game (`_kinds`) only gets the cover, and the page asks for
 those last. The standard library cannot resize an image, so the work is split. The server
 finds the originals, a worker in the page prepares them, and the server checks and stores the
-results in `data/pictures/`. `/new/pictures.html` is a plain test page that shows them all.
+results in `data/pictures/`. `/pictures.html` is a plain test page that shows them all.
 
 A worker, rather than PowerShell's imaging, because the browser already scales well, writes WebP
 and runs on every system the tests run on. It draws on the processor (`willReadFrequently`), so it
@@ -188,7 +187,7 @@ does not compete with the page's own animation for the graphics card.
   `Unreachable` otherwise.
 - **A newer Steam logo has a hash in its address.** Steam's disk cache uses the same hash as a
   folder name, which is how the double-size logo is found. `GetItems` does not give logos.
-- **`msstore.py` never searches by name.** It has a short fixed list of products, and finds Xbox
+- **The automatic path in `msstore.py` never searches by name.** It has a short fixed list of products, and finds Xbox
   games by their package name. A wrong picture is worse than none.
 - **A logo is used only when it can be read on the dark page.** At least 80% of its width must have
   something at 3:1 contrast, its brightest quarter must reach 4:1, and it must not be a full photo.
@@ -204,14 +203,10 @@ does not compete with the page's own animation for the graphics card.
 - **A body over the limit gets a 413 and a closed connection.** Left unread on a kept-alive
   connection, its bytes would be taken for the next request.
 
-## The page (`web/new/`)
+## The page (`web/`)
 
-The main page since December 2026. The one from before (`web/index.html`, `app.js`, `review.html`)
-is at `/old` for a short while and goes away after that. `/new`, where this one was built, leads to
-`/` with a temporary redirect, because a browser never forgets a permanent one. The files keep
-their `/new/` addresses for now. **The shortcut has to open the bare address**: the taskbar
-recognises the window by it. That window has no address bar, so Settings has a row for the old
-page, and the old page has a link back.
+`/new`, where this page was built, leads to `/` with a temporary redirect, because a browser never forgets a
+permanent one. **The shortcut has to open the bare address**: the taskbar recognises the window by it.
 
 DESIGN.md says how
 it looks and behaves; this is what the code relies on.
@@ -226,6 +221,8 @@ it looks and behaves; this is what the code relies on.
 | `library-screens.js` | Adding and editing an entry, and Check the library |
 | `typing.js`, `search.js` | The search screen, the keys on the screen and naming; what matches and in which order |
 | `game-page.js`, `game-actions.js` | The page of one game, and what is under More |
+| `covers.js` | Choosing a cover |
+| `space.js` | Free up space, and the Uninstall button |
 | `start-game.js` | Starting a game: waiting, started, or the error |
 | `pick.js` | Pick for me: what may come up, the covers that run past, the choice |
 | `sounds.js` | The menu sounds, made in code |
@@ -291,8 +288,8 @@ it looks and behaves; this is what the code relies on.
   while loading. Keep it that way.
 
 The checks (`tests/new_page.py`, `tests/checks/`) run inside a real browser against the real server
-with made-up games. **No check can start a game or open a folder:** `serve` in `tests/new_page.py`
-replaces both with fakes that work, fail, or are slow and get declined. The browser is told to
+with made-up games. **No check can start or uninstall a game, open a folder or go online:** `serve` in
+`tests/new_page.py` replaces all of that with fakes that work, fail, or are slow and get declined. The browser is told to
 allow motion, because it follows the Windows setting otherwise, and it is muted. `py tests/new_page.py` serves the same library to look at by hand.
 
 ## Settings and scans
@@ -336,24 +333,49 @@ stand for everything up to its last-played time and adds only what came after. T
 worked out when it is read. `playtime.json` holds only what the dashboard saw itself, so
 Steam's hours can never be added to it twice.
 
-## The old page's grid must not be rebuilt
+## One dashboard at a time (`alone.py`)
 
-`web/app.js` reuses one DOM node per game id. This is not a micro-optimisation: wiping the
-grid recreates every `<img>`, and a fresh `<img>` paints its empty background before the
-bytes arrive, so the whole library blinks. That was a visible flicker on every poll and on
-every search keystroke.
+Two dashboards on one `data/` folder are two trackers writing the same sessions. Windows makes that easy
+to do by accident: with `SO_REUSEADDR`, which Python's `HTTPServer` sets by itself, two programs can hold the
+same port.
 
-If you touch rendering, keep all three:
+- **`serve` takes a lock, then the port, then starts the tracker.** Whichever is taken, the second one stops
+  before it has written anything. The other order would let it write first.
+- **The lock is on a file in `data/`**, so it also catches a second dashboard on another port. The system
+  lets go of it when the process ends, also after a crash, so there is nothing to clean up.
+- **The port is taken with `SO_EXCLUSIVEADDRUSE` on Windows**, and tried again for a few seconds, because a
+  restart can come before the old one has let go.
 
-- `refresh()` compares a `signature()` of the payload and skips `render()` when nothing
-  visible changed. **Any new rendered field must go into `signature()`.**
-- `render()` reuses nodes and moves only the ones in the wrong place.
-- `updateCard()` reassigns `img.src` only when the URL actually changed. That URL carries
-  an art version, so corrected art still busts the browser cache — art is served with a
-  long `max-age`, which is why a stale cover could otherwise persist for a day.
+## Choosing a cover (`covers.py`)
 
-`server.py` speaks HTTP/1.1 with ETag/304 for the same reason: under HTTP/1.0 every tile
-opened its own connection.
+- **The page never sees or sends an address.** It gets a short key for each offer, and `/api/override` and
+  `/api/covers/small` only accept keys that were handed out. Otherwise a request could make the server
+  fetch anything.
+- **`art.trusted` is asked again when the rule is applied**, so an address in `overrides.json` from anywhere
+  else is ignored.
+- **`cover` and `art` replace each other** in a game's rule.
+- **`art._sources` includes the chosen cover only when there is one.** Adding an empty value would change the
+  stamp of every game, and every picture would be prepared again. A test holds stamps from before.
+- **A place that fails costs only its own offers**, and the page says which one it was.
+- **`covers_named` in `msstore.py` may search by name, the automatic path may not:** here somebody looks at the
+  picture before it is used.
+- A chosen cover that cannot be found any more falls back to the automatic one.
+
+## Uninstalling (`uninstall.py`)
+
+- **The folder decides, never the name.** Windows keeps the entry of a game that was moved or copied, and
+  starting that one removes another copy or nothing. The entry's folder has to be the game's folder or inside
+  it, or the uninstaller itself has to be. An entry about a folder *above* never counts.
+- **The one exception is Loading Bay**, which leaves the folder out. Its entry is matched by the exact title and
+  only when it hands over by that launcher's own link.
+- **Anything unclear opens Windows' list of apps**: two different uninstallers, one that is not there, or a
+  command that is not a program with a full path, such as `msiexec`.
+- **`/api/uninstall` takes an id.** The command is looked up again at that moment and never sent to the page,
+  which only learns the kind (`steam`, `epic`, `xbox`, `loadingbay`, `windows`, `apps`, `folder`).
+- **A Steam game is recognised by its id**, not by `steam_appid`, which can be corrected by hand for the cover.
+- **Refused while the game runs**, and for launchers and tools, which would take their games with them.
+- **Nothing says when an uninstaller is done**, so a thread looks every few seconds, for half an hour at most, whether
+  the game's program is gone, and then scans once.
 
 ## The request guard
 
@@ -450,7 +472,7 @@ already stored for the same reason.
 ### `apply_overrides` only ever sets
 
 It is written for freshly built records, so it sets derived fields — `hidden`,
-`art_override`, `companions` — and never clears them. `enrich` works the same way, and so do
+`art_override`, `cover_chosen`, `companions` — and never clears them. `enrich` works the same way, and so do
 `moods`, `groups`, `favourite`, `status` and `checked`. That is fine during a scan and wrong
 on the in-place path `/api/override` uses to update the UI without rescanning: a cleared
 rule left the last value stuck on the live record until the next scan, which is why Unhide

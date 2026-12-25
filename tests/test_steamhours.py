@@ -131,7 +131,7 @@ class PayloadTest(SteamHoursCase):
         tracker.playing.return_value = {}
         with mock.patch.dict(server.STATE, {"library": {"games": [record]}, "cfg": self.cfg,
                                             "tracker": tracker}), \
-                mock.patch.object(art, "cache_state", return_value=("card", "1")):
+                mock.patch.object(art, "version", return_value="1"):
             [got] = server.games_payload()["games"]
         return got["playtime_seconds"], got["last_played"]
 

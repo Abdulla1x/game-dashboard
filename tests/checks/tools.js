@@ -1,20 +1,22 @@
 // What the checks share: pressing keys, faking controllers, changing the library.
 
-import { setStatus, watchChanges } from "/new/changes.js";
-import { choices } from "/new/choices.js";
-import { openActions } from "/new/game-actions.js";
-import { openGroupsOf, openStatus } from "/new/game-page.js";
-import { openAddGames, openEditGroups } from "/new/group-screens.js";
-import { ABSENT, TOOLS, gameOf, library } from "/new/library.js";
-import { openAddApp } from "/new/library-screens.js";
-import { update } from "/new/main.js";
+import { setStatus, watchChanges } from "/changes.js";
+import { choices } from "/choices.js";
+import { openCovers } from "/covers.js";
+import { openActions } from "/game-actions.js";
+import { openGroupsOf, openStatus } from "/game-page.js";
+import { openAddGames, openEditGroups } from "/group-screens.js";
+import { ABSENT, TOOLS, gameOf, library } from "/library.js";
+import { openAddApp } from "/library-screens.js";
+import { update } from "/main.js";
 import {
   goHome, openAll, openBoard, openCheck, openFolders, openGame, openGroup, openSettings, topView,
-} from "/new/navigate.js";
-import { openPick } from "/new/pick.js";
-import { showFilter } from "/new/screens.js";
-import { startGame } from "/new/start-game.js";
-import { askName, openSearch } from "/new/typing.js";
+} from "/navigate.js";
+import { openPick } from "/pick.js";
+import { showFilter } from "/screens.js";
+import { openSpace } from "/space.js";
+import { startGame } from "/start-game.js";
+import { askName, openSearch } from "/typing.js";
 
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -129,7 +131,17 @@ export const SCREENS = {
   more: () => under(5, openActions),
   "launch with": () => more("with"),
   "choose the program": () => more("program"),
-  "own cover": () => more("cover"),
+  "choose a cover": async () => {
+    under(5, openCovers);
+    await until(() => !topView().looking);
+  },
+  "an own cover": () => { topView().goTo("way:own"); press("Enter"); },
+  "free up space": async () => {
+    goHome();
+    openSpace();
+    await until(() => document.querySelector(".view-space .drives b"));
+  },
+  "asking once more": () => press("Enter"),
   "did not start": async () => {
     under(8, (id) => startGame(gameOf(id)));
     await until(() => topView().state !== "asking");

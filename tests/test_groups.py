@@ -171,7 +171,7 @@ class ServerCase(DriveCase):
         self.patch(pictures, "state", lambda game, cfg: None)
         self.patch(scan, "collect", lambda cfg, v: folders.scan({"scan_roots": ["T:\\Games"]}))
         self.patch(server.steamhours, "read", lambda cfg: {})
-        self.patch(server.art, "cache_state", lambda game, cfg: ("card", "0-"))
+        self.patch(server.art, "version", lambda game, cfg: "0-")
         self.patch(groups, "for_tags", lambda tags: ["Story"])
         for name in ("Alpha", "Beta", "Gamma"):
             self.touch(f"T:\\Games\\{name}\\{name}.exe")
@@ -210,7 +210,7 @@ class ServerCase(DriveCase):
         """{name: (groups, favourite)} and the names of the groups, as a page would see them."""
         _, answer = self.ask("/api/games")
         return ({g["name"]: (g["groups"], g["favourite"]) for g in answer["games"]},
-                answer["groups"])
+                [g["name"] for g in answer["group_details"] if not g["hidden"]])
 
     def saved(self):
         return config.read_json(config.OVERRIDES_JSON, {})
@@ -308,28 +308,27 @@ class RoutesTest(ServerCase):
             ("/api/groups", {"change": "delete", "name": "Story"}),
             ("/api/groups", {"change": "order", "names": [1]}),
             ("/api/override", {"id": "groups", "name": "x"}),
+            ("/api/override", {"id": good[0], "groups": ["Survival"]}),
         ]:
             status, answer = self.ask(route, body)
             self.assertIn(status, (400, 404), body)
             self.assertTrue(answer["error"])
         self.assertEqual(self.saved(), before)
 
-    def test_the_review_page_keeps_own_groups(self):
+    def test_going_back_to_the_automatic_groups_keeps_own_ones(self):
         self.ok("/api/groups", {"change": "make", "name": "Mine"})
         alpha = self.id("Alpha")
-        self.ok("/api/games", {"ids": [alpha], "add": ["Mine"], "favourite": True})
-        for picked in (["Story", "Survival", "Mine"], ["Mine"], None):
-            self.ok("/api/override", {"id": alpha, "groups": picked})
-            self.assertEqual(self.shown()[0]["Alpha"], (picked or ["Story", "Mine"], True))
+        self.ok("/api/games", {"ids": [alpha], "add": ["Mine", "Survival"], "favourite": True})
+        self.assertEqual(self.shown()[0]["Alpha"], (["Story", "Survival", "Mine"], True))
+        self.ok("/api/override", {"id": alpha, "groups": None})
+        self.assertEqual(self.shown()[0]["Alpha"], (["Story", "Mine"], True))
         self.assertEqual(self.saved()[alpha], {"own_groups": ["Mine"], "favourite": True})
-        self.ok("/api/override", {"id": alpha, "groups": []})
-        self.assertEqual(self.shown()[0]["Alpha"], ([], True))
 
     def test_changes_at_the_same_moment_are_all_kept(self):
         ids = [self.id(n) for n in ("Alpha", "Beta", "Gamma")]
         jobs = [("/api/games", {"ids": [i], "favourite": True}) for i in ids]
         jobs += [("/api/groups", {"change": "make", "name": f"Group {n}"}) for n in range(8)]
-        jobs += [("/api/override", {"id": i, "groups": ["Survival"]}) for i in ids]
+        jobs += [("/api/games", {"ids": [i], "add": ["Survival"], "remove": ["Story"]}) for i in ids]
         threads = [threading.Thread(target=self.ask, args=job) for job in jobs]
         for thread in threads:
             thread.start()

@@ -1,10 +1,12 @@
 // How long the work behind a press takes, with the browser's own layout included.
 
-import { openAddGames } from "/new/group-screens.js";
-import { shownGroups } from "/new/library.js";
-import { goHome, openAll, openBoard, openGroupFromBoard, topView } from "/new/navigate.js";
-import { size } from "/new/sizes.js";
-import { change, frames, keyDown, keyUp, press, shelves, wait } from "./tools.js";
+import { openAddGames } from "/group-screens.js";
+import { openCovers } from "/covers.js";
+import { shownGroups } from "/library.js";
+import { goHome, openAll, openBoard, openGroupFromBoard, topView } from "/navigate.js";
+import { size } from "/sizes.js";
+import { openSpace } from "/space.js";
+import { change, frames, keyDown, keyUp, press, shelves, until, wait } from "./tools.js";
 
 function measure(action) {
   const start = performance.now();
@@ -147,6 +149,21 @@ export async function speed() {
   }
   [out.ms["start Pick for me"], out.ms["skip Pick for me"]] = covers.map(slowest5);
   goHome();
+
+  const screens = { "open the covers": () => openCovers("folder:T--5"), "open Free up space": openSpace };
+  for (const [name, open] of Object.entries(screens)) {
+    const times = [];
+    for (let i = 0; i < 10; i += 1) {
+      times.push(measure(open));
+      await wait(150);   // the server answers and the screen is laid out again
+      if (i < 9) press("Escape");
+      await frames(2);
+    }
+    out.ms[name] = slowest5(times);
+    if (name === "open the covers") await until(() => !topView().looking);
+    out.ms[`move in ${name.slice(5)}`] = await repeat(30, (i) => press(moves[i % 4]));
+    goHome();
+  }
 
   out.held = await holdThroughUpdates();
   return out;
