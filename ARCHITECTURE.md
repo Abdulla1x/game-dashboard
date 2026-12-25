@@ -304,8 +304,9 @@ it looks and behaves; this is what the code relies on.
   screen once per run and are not part of the layout, so an update cannot disturb them.
 - **`back` is silent, `goBack` is a press on Back.** `open` plays `view.sound`, or the open sound. A new screen
   needs nothing else, unless it closes itself.
-- **The audio is made just after the first press is drawn**, because that takes about 45 ms once. Everything asked
-  for meanwhile waits in `waiting`, at most 200 ms. It rests while another window is in front.
+- **The audio is made in a quiet moment after the start** (`makeAhead`) and stays off until the first press. Making
+  it holds the page up for 30 to 50 ms, or longer when Windows' audio is asleep. If a press comes first, it is made
+  just after that press is drawn. Everything asked for meanwhile waits in `waiting`, at most 200 ms. It rests while another window is in front.
 - **A guess is never saved as a choice.** The Steam number, name and path are only sent when they are
   different from what was there.
 - The modules import each other. That works because they only use each other's functions later, never

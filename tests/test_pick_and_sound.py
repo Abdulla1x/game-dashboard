@@ -63,7 +63,7 @@ class SoundTest(PageCase):
 
     def test_what_is_heard_and_when(self):
         self.assertEqual(self.check("sounds"), {
-            "beforeAnyPress": [0, 0], "firstPress": [1, "open"], "running": "running", "moving": "",
+            "atFirst": 0, "beforeAnyPress": [1, "suspended", 0], "firstPress": [1, "open"], "running": "running", "moving": "",
             "favourite": "add", "notAnyMore": "remove", "board": "open", "closesTheBoard": "back",
             "letter": "open", "game": "open", "fromTheGame": "back", "settings": "open",
             "nothingToGoBackTo": "", "start": "start", "closesItself": "",
@@ -71,6 +71,10 @@ class SoundTest(PageCase):
             "harmless": [1, "pick"], "left": 0, "off": "", "onAgain": "open", "louder": "open",
             "volume": [60, "60%", 60], "softest": 10, "atRest": "suspended", "tooLate": "",
             "worksAgain": "open", "audioMade": 1})
+
+    def test_a_press_right_after_the_start(self):
+        self.assertEqual(self.check("soundAtOnce"), {
+            "first": [0, 1, "running"], "later": [1, "running", "open,back"]})
 
     def test_every_sound_is_short_and_quiet(self):
         got = self.check("loudness")
