@@ -7,11 +7,13 @@ import { choices, saveChoices } from "./choices.js";
 import { View } from "./engine.js";
 import { makeGamePage } from "./game-page.js";
 import { board, groupPage } from "./group-screens.js";
-import { detailsOf, gameOf, library, shownGroups } from "./library.js";
+import { detailsOf, gameOf, isMine, library, shownGroups } from "./library.js";
+import { checkLibrary } from "./library-screens.js";
 import { closeBack, isLeaving, openFrom } from "./motion.js";
 import { dealAhead } from "./pick.js";
-import { all, hiddenGames, home, letters, settings } from "./screens.js";
-import { chooseView, clamp, fit, size } from "./sizes.js";
+import { all, hiddenGames, home, letters } from "./screens.js";
+import { folders, loadSettings, lookForFolders, settings } from "./settings-screens.js";
+import { choose as chooseSize, clamp, fit, size } from "./sizes.js";
 import { play, volumeChanged } from "./sounds.js";
 
 export const stage = document.getElementById("stage");
@@ -21,6 +23,7 @@ const views = document.getElementById("views");
 const homeView = new View("home", home, { kept: true });
 const allView = new View("all", all, { kept: true });
 const boardView = new View("board", board, { kept: true });
+allView.sort = "name";   // see SORTS in screens.js
 const stack = [homeView];
 
 export const topView = () => stack.at(-1);
@@ -104,9 +107,9 @@ export function openAll() {
   if (topView() === allView && !allView.group) return;
   goHome();
   if (!library.games.length) return;
-  const changed = allView.group || allView.recentFirst;
+  const changed = allView.group || allView.sort !== "name";
   allView.group = null;
-  allView.recentFirst = false;
+  allView.sort = "name";
   if (changed) allView.restart();
   else {
     allView.refresh();
@@ -149,13 +152,6 @@ export function openBoard() {
   open(boardView);
 }
 
-export function sortAll(view) {
-  play("open");
-  view.recentFirst = !view.recentFirst;
-  view.layOut();
-  drawBar();
-}
-
 /** The page of a game. It grows out of the tile it was opened from, or out of a cover at `at`. */
 export function openGame(game, at = null) {
   while (topView().overlay) back();
@@ -178,11 +174,23 @@ export function openSettings() {
   }
   while (topView().overlay) back();
   open(new View("settings", settings));
+  loadSettings();
+}
+
+export function openFolders() {
+  const view = new View("folders", folders);
+  open(view);
+  loadSettings();
+  lookForFolders(view);
 }
 
 export function openHidden() {
   if (library.hidden.length) open(new View("hidden", hiddenGames));
   else message("No games are hidden.");
+}
+
+export function openCheck() {
+  open(new View("check", checkLibrary));
 }
 
 /** Next or previous group on Home and on a group's page, letter in All games. */
@@ -207,7 +215,7 @@ export function jump(step) {
     else if (to < shelves.length) {
       view.goTo(shelves[to].tiles[0], { top: size.layout.shelf.heading + 40 });
     }
-  } else if (view === allView && !view.recentFirst) {
+  } else if (view === allView && view.sort === "name") {
     const first = [...letters(view)];
     const at = selected.game ? first.findIndex(([l]) => l === selected.game.letter) + step : 0;
     const target = first[clamp(at, 0, first.length - 1)];
@@ -226,6 +234,11 @@ export function choose() {
 export function toggleFavourite() {
   const game = gameOf(topView().gameId) || topView().selected?.game;
   if (!game) return;
+  if (!isMine(game)) {
+    message(game.type === "game" ? "Install it first. Favourites are for games you have here."
+      : "Favourites are for games.");
+    return;
+  }
   play(game.favourite ? "remove" : "add");
   setFavourite([game.id], !game.favourite);
   message(game.favourite ? "Removed from favourites" : "Added to favourites");
@@ -233,8 +246,9 @@ export function toggleFavourite() {
 
 // -- settings -------------------------------------------------------------
 
-export function changeScreen(name) {
-  chooseView(name);
+/** Desk or couch, the tiles or the text, for the screen this window is on. */
+export function changeScreen(change) {
+  chooseSize(change);
   saveChoices();
   play("open");
   fitWindow(true);
@@ -265,8 +279,14 @@ export function toggleFullScreen() {
 }
 
 document.addEventListener("fullscreenchange", () => {
-  if (topView().name === "settings") topView().layOut();
+  settingsChanged();
 });
+
+/** Something these screens show changed that is not in the library. */
+export function settingsChanged() {
+  visibleViews().filter(({ name }) => ["settings", "folders", "menu"].includes(name))
+    .forEach((view) => view.layOut());
+}
 
 // -- when the window or the library changes -------------------------------
 
@@ -308,6 +328,8 @@ export function homeChanged() { homeView.laidOut = ""; }
 /** Lay out again after the library changed. Hidden screens follow when there is time. */
 export function libraryChanged() {
   closeGone();
+  // The first games are here: start on them, and not beside the button that is gone.
+  if (library.games.length && homeView.tiles.has("welcome:folders")) homeView.restart();
   visibleViews().forEach((view) => view.refresh());
   drawBar();
   prepareHidden();

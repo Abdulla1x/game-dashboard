@@ -236,9 +236,20 @@ class DueTest(PicturesCase):
         scan.restore(game)
         self.assertIn("logo", pictures.state(game, self.cfg))
 
-    def test_only_installed_visible_games_get_pictures(self):
-        for more in ({"installed": False}, {"type": "tool"}):
-            self.assertIsNone(pictures.state(self.game(**more), self.cfg))
+    def test_what_is_not_an_installed_game_only_gets_a_cover(self):
+        self.online = {"x/c.jpg": JPG, "x/library_hero.jpg": JPG}
+        for i, more in enumerate(({"installed": False}, {"type": "tool"}, {"type": "launcher"})):
+            game = self.game(id=f"other:{i}", covers=["x/c.jpg"], heroes=["x/library_hero.jpg"], **more)
+            self.assertEqual(pictures.state(game, self.cfg), {"todo": ["cover"]})
+            self.prepare(game)
+            state = pictures.state(game, self.cfg)
+            self.assertEqual((state["todo"], sorted(state)), ([], ["cover", "todo"]))
+
+    def test_a_game_that_was_installed_gets_the_rest(self):
+        self.online = {"x/c.jpg": JPG}
+        self.prepare(self.game(covers=["x/c.jpg"], installed=False))
+        self.assertEqual(pictures.state(self.game(covers=["x/c.jpg"]), self.cfg)["todo"],
+                         ["scene", "logo"])
 
     def test_a_hidden_game_keeps_its_pictures_and_asks_for_none(self):
         self.assertEqual(pictures.state(self.game(hidden=True), self.cfg), {"todo": []})

@@ -1,6 +1,6 @@
 // Starting a game: the screen that says so, and what is shown when it did not work.
 
-import { ask } from "./ask.js";
+import { ask, sentence } from "./ask.js";
 import { message } from "./bar.js";
 import { View } from "./engine.js";
 import { openPrograms } from "./game-actions.js";
@@ -26,8 +26,9 @@ function startScreen(view) {
   view.ownHeight = size.height + layout.bar;
   const failed = view.state === "failed";
   view.el.classList.toggle("failed", failed);
-  view.el.querySelector("b").textContent = failed ? `${view.gameName} did not start`
-    : `Starting ${view.gameName}`;
+  const what = view.store || view.gameName;
+  const [doing, done] = view.store ? ["Opening", "open"] : ["Starting", "start"];
+  view.el.querySelector("b").textContent = failed ? `${what} did not ${done}` : `${doing} ${what}`;
   view.el.querySelector("p").textContent = view.line;
   if (!failed) return;
   const width = layout.start;
@@ -49,12 +50,6 @@ function say(view, state, line) {
   if (isOpen(view)) view.layOut();
 }
 
-/** The server writes its errors for the middle of a line. */
-const sentence = (text) => {
-  const said = text.startsWith("needs ") ? `It ${text}` : text[0].toUpperCase() + text.slice(1);
-  return /[.!?]$/.test(said) ? said : `${said}.`;
-};
-
 async function attempt(view) {
   const began = performance.now();
   asking = view.gameId;
@@ -71,12 +66,13 @@ async function attempt(view) {
     return;
   }
   whenStarted();
-  const lines = [];
+  const lines = view.store
+    ? [`Install ${view.gameName} there. Then choose Look for new games in Settings.`] : [];
   if (said.also.length) lines.push(`Also started: ${said.also.join(", ")}.`);
   if (said.failed.length) lines.push(`Not started: ${said.failed.join(", ")}.`);
   say(view, "started", lines.join(" "));
   if (said.failed.length && !isOpen(view)) message(lines.at(-1));
-  const stays = said.failed.length ? STAYS_LONGER : STAYS;
+  const stays = said.failed.length || view.store ? STAYS_LONGER : STAYS;
   setTimeout(() => { if (topView() === view) back(); },
     Math.max(1000, stays - (performance.now() - began)));
 }
@@ -88,7 +84,8 @@ export function startGame(game, place) {
     return;
   }
   const view = new View("start", startScreen, { frame: FRAME, overlay: true });
-  Object.assign(view, { gameId: game.id, gameName: game.name, state: "asking", line: "" });
+  Object.assign(view, { gameId: game.id, gameName: game.name, state: "asking", line: "",
+    store: game.here ? "" : game.store });
   const art = view.el.querySelector("img");
   art.src = game.wide || game.scene || game.cover;
   art.style.objectPosition = game.wide ? `${game.focus}% 25%` : "50% 22%";

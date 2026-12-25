@@ -15,7 +15,7 @@ import { askName, openKeys, typedText } from "./typing.js";
 const GAP = 24;
 
 /** Buttons under a screen's title. Returns where the screen goes on. */
-function buttons(view, list) {
+export function buttons(view, list) {
   const { layout, margin } = size;
   const y = layout.top + layout.title;
   const band = view.band(y, layout.filter, { key: "buttons", roomAbove: 200, after: 40 });

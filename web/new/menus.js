@@ -35,14 +35,14 @@ function sideMenu(view) {
     view.add(band, `menu:${key}`, "row", EDGE, panel - 2 * EDGE,
       { look: JSON.stringify([title, value, ticked, dim, group]), ...tile });
   });
-  const start = rows.find((r) => r.ticked) || rows[0];
+  const start = rows.find((r) => r.start) || rows.find((r) => r.ticked) || rows[0];
   view.first = start && `menu:${start.key}`;
 }
 
 /**
  * The heading is a text, or a function when it can change while the menu is open.
  * rows(typed) returns [{ key, title, value, group or icon, ticked, press }] and runs again after
- * every change. searchable: letters narrow the list down.
+ * every change. It starts on the row with `start`, or else on the ticked one. searchable: letters narrow the list down.
  */
 export function openMenu(heading, rows, { searchable = false } = {}) {
   const view = new View("menu", sideMenu, { frame: FRAME, overlay: true });

@@ -44,6 +44,8 @@ const GROUPS = {
   own: '<path d="M12 3.5l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9L6.7 20l1.1-6-4.4-4.2 6-.8z"/>',
 };
 export const groupIcon = (group) => line(GROUPS[groupKind(group)], 1.9);
+export const DOWNLOAD = line('<path d="M12 4v11M7 10.5l5 5 5-5M4.5 20h15"/>', 1.9);
+export const WINDOW = line('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 9.5h17"/>', 1.9);
 export const ADD = line('<path d="M12 4.5v15M4.5 12h15"/>', 1.9);
 export const EDIT = line('<path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19zM14 6.5l3.5 3.5"/>', 1.9);
 

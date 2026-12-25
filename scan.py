@@ -263,6 +263,8 @@ def apply_overrides(games, overrides):
             # a companion's own companions are never followed, which is also what makes a
             # cycle impossible to build.
             game["companions"] = [c for c in rule["companions"] if isinstance(c, str)]
+        if isinstance(rule.get("checked"), list):
+            game["checked"] = [c for c in rule["checked"] if c in CHECKED]
         if rule.get("previous_ids"):
             game["previous_ids"] = rule["previous_ids"]
         if rule.get("exe"):
@@ -326,8 +328,8 @@ def carry_moved(games, overrides, played_ids):
         before = before if isinstance(before, dict) else {}
         rule = overrides.get(new["id"])
         rule = dict(rule) if isinstance(rule, dict) else {}
-        for field in ("name", "steam_appid", "art", "logo", "hidden", "companions", "type",
-                      "groups", "own_groups", "favourite", "status"):
+        for field in ("name", "steam_appid", "art", "logo", "hidden", "companions", "checked",
+                      "type", "groups", "own_groups", "favourite", "status"):
             if field in before:
                 rule.setdefault(field, before[field])
         if before.get("exe") and "exe" not in rule:
@@ -359,6 +361,7 @@ _TOOLS = re.compile(
     r"pre-game editor))$", re.I)
 
 TYPES = ("game", "launcher", "tool")
+CHECKED = ("group", "cover", "missing")   # what "Leave it" was said to in Check the library
 STATUSES = ("want", "playing", "finished", "dropped")   # set by hand; most games have none
 
 
@@ -377,8 +380,8 @@ def restore(game):
         game["name"] = game["found_name"]
         game["steam_appid"] = game["found_appid"]
     game.update(game.pop("found_program", {}))
-    for derived in ("hidden", "art_override", "no_logo", "companions", "type", "groups",
-                    "moods", "favourite", "status", "match", "store_title", "covers", "heroes"):
+    for derived in ("hidden", "art_override", "no_logo", "companions", "checked", "type",
+                    "groups", "moods", "favourite", "status", "match", "store_title", "covers", "heroes"):
         game.pop(derived, None)
 
 

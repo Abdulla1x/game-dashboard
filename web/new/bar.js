@@ -4,9 +4,10 @@
 import { choices } from "./choices.js";
 import { element } from "./html.js";
 import { FOUR_BUTTONS, PLAYSTATION } from "./icons.js";
-import { playingFor, playingGames } from "./library.js";
+import { ABSENT, TOOLS, gameOf, isMine, library, playingFor, playingGames } from "./library.js";
 import { showsGame, topView } from "./navigate.js";
 import { letters } from "./screens.js";
+import { chosen } from "./sizes.js";
 
 const stage = document.getElementById("stage");
 const hints = document.getElementById("hints");
@@ -61,6 +62,8 @@ const HINTS = {
   menu: [["ok", "Choose"], ["back", "Close"]],
   settings: [["ok", "Change"], BACK],
   hidden: [["ok", "Open"], BACK, GROUPS],
+  folders: [["ok", "Choose"], BACK],
+  check: [["ok", "Choose"], BACK],
   game: [["ok", "Choose"], BACK, FAVOURITE, SEARCH, GROUPS],
   start: [["ok", "Choose"], BACK],
   pick: [["ok", "Choose"], BACK, ["pick", "Pick again"], FAVOURITE, GROUPS],
@@ -68,9 +71,17 @@ const HINTS = {
 
 /** The hints of a screen. With a keyboard, a screen for typing uses some keys as letters. */
 function hintsFor(view, kind) {
-  let list = HINTS[view.name].filter(([action]) => action !== "jump" || !view.recentFirst);
+  let list = HINTS[view.name].filter(([action]) => action !== "jump" || (view.sort || "name") === "name");
   if (view.name === "menu" && view.typing) list = [...list, SEARCH];
-  if (playingGames().length) list = list.slice(0, 5);   // the name of the game needs the room
+  const shown = gameOf(view.gameId);
+  if (shown ? !isMine(shown) : view.group === ABSENT || view.group === TOOLS) {
+    list = list.filter((hint) => hint !== FAVOURITE);
+  }
+  if (view.name === "home" && !library.games.length) list = [["ok", "Choose"], GROUPS];
+  // The last ones make room for the name of a running game, and for large text.
+  const running = playingGames().length > 0;
+  const large = chosen().text === "large";
+  list = list.slice(0, 7 - (running ? 2 : 0) - (large ? 1 : 0));
   if (view.onAnyPress && !view.selected) {
     list = view.name === "pick" ? [["ok", "Stop"]] : [BACK];   // nothing to choose yet
   }
@@ -136,7 +147,7 @@ function drawLetters(view) {
     view.el.append(view.letters);
     view.onSelect = () => markLetter(view);
   }
-  const known = view.recentFirst ? null : letters(view);
+  const known = view.sort === "name" ? letters(view) : null;
   const html = known ? ALPHABET.map((letter) =>
     `<button data-letter="${letter}" ${known.has(letter) ? "" : "disabled"}>${letter}</button>`)
     .join("") : "";

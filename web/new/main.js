@@ -2,6 +2,7 @@
 
 import { message } from "./bar.js";
 import { onLost, watchChanges } from "./changes.js";
+import { onNotSaved } from "./choices.js";
 import { onHold } from "./input.js";
 import { takeAnswer, takePictures } from "./library.js";
 import { fitWindow, libraryChanged, start, timePassed } from "./navigate.js";
@@ -9,7 +10,7 @@ import { preparePictures } from "./pictures.js";
 import { onStarted } from "./start-game.js";
 
 const EVERY = 30_000;        // how often to ask for news
-const WHILE_SCANNING = 2500;
+const WHILE_WORKING = 2500;  // scanning or measuring
 const AFTER_A_CHANGE = 300;
 const AFTER_A_START = 5000;  // for a minute, because the server notices a game within 15 s
 
@@ -29,9 +30,13 @@ const work = preparePictures({
 });
 onHold((held) => work.hold(held));
 onLost(() => update());
+onNotSaved((problem) => message(`${problem.replace(/\.$/, "")}, so that was not saved.`));
 
 function prepare(games) {
-  const due = games.filter((g) => g.pictures?.todo?.length).map((game) => {
+  // Installed games first: the others are on no screen that opens by itself.
+  const isOther = (g) => g.installed === false || g.type !== "game";
+  const inOrder = [...games].sort((a, b) => isOther(a) - isOther(b));
+  const due = inOrder.filter((g) => g.pictures?.todo?.length).map((game) => {
     const todo = game.pictures.todo.filter((kind) => !asked.has(jobKey(game.id, kind)));
     todo.forEach((kind) => asked.add(jobKey(game.id, kind)));
     return { ...game, pictures: { ...game.pictures, todo } };
@@ -57,7 +62,7 @@ export async function update() {
     const answer = await fetch("/api/games");
     if (!answer.ok) throw Error(answer.status);
     const library = await answer.json();
-    if (library.scanning) wait = WHILE_SCANNING;
+    if (library.scanning || library.sizing) wait = WHILE_WORKING;
     if (!isCurrent()) wait = AFTER_A_CHANGE;   // something was changed here in the meantime
     else {
       if (takeAnswer(library)) libraryChanged();
@@ -69,7 +74,7 @@ export async function update() {
     if (!failing) message("The dashboard is not answering. Trying again.");
     failing = true;
     console.warn(problem);
-    wait = WHILE_SCANNING;
+    wait = WHILE_WORKING;
   }
   clearTimeout(timer);
   timer = setTimeout(update, wait);

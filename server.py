@@ -34,6 +34,7 @@ import playtime
 import scan
 import steamhours
 import storeinfo
+import view
 import winpath
 from scanners import shortcuts as shortcut_scanner
 
@@ -49,6 +50,7 @@ STATE = {
     "cfg": config.load(),
     "tracker": None,
     "scanning": False,
+    "again": False,      # something changed during a scan, so one more follows it
     "sizing": False,
     # The port actually bound, which --port can move off the configured one. The
     # request guard compares the Host header against it.
@@ -60,29 +62,59 @@ _lock = threading.Lock()
 # -- library state -------------------------------------------------------
 
 
-def load_library(rescan=False):
+def _claim_scan(rescan):
+    """Whether the caller may load the library now. When somebody else is at it already, a
+    rescan is remembered: that scan may have read the settings before they changed."""
     with _lock:
         if STATE["scanning"]:
-            return STATE["library"]
+            STATE["again"] = STATE["again"] or rescan
+            return False
         STATE["scanning"] = True
+        return True
+
+
+def start_scan():
+    """Scan in the background. "scanning" is true from here on, so the page can say so."""
+    if _claim_scan(True):
+        threading.Thread(target=_load, args=(True,), daemon=True).start()
+
+
+def load_library(rescan=False):
+    return _load(rescan) if _claim_scan(rescan) else STATE["library"]
+
+
+def _load(rescan):
+    """Load or scan until nothing has changed meanwhile. The caller has claimed the scan."""
     try:
-        STATE["cfg"] = config.load()
-        if rescan or not os.path.exists(config.LIBRARY_JSON):
-            payload = scan.run()
-        else:
-            payload = config.read_json(config.LIBRARY_JSON, {"games": []})
-            if payload.get("schema") != scan.SCHEMA:
-                STATE["library"] = payload   # something to look at while the scan runs
-                payload = scan.run()
-        with config.OVERRIDES_LOCK:
-            # From here on a change goes to the new library. One made while the scan ran is
-            # in the file already, but the scan may have read it before that.
-            STATE["library"] = payload
-            place_in_groups(config.read_json(config.OVERRIDES_JSON, {}))
-        return payload
-    finally:
+        while True:
+            payload = _load_once(rescan)
+            with _lock:
+                if not STATE["again"]:
+                    STATE["scanning"] = False
+                    return payload
+                STATE["again"] = False
+            rescan = True
+    except BaseException:
         with _lock:
-            STATE["scanning"] = False
+            STATE["scanning"] = STATE["again"] = False
+        raise
+
+
+def _load_once(rescan):
+    STATE["cfg"] = config.load()
+    if rescan or not os.path.exists(config.LIBRARY_JSON):
+        payload = scan.run()
+    else:
+        payload = config.read_json(config.LIBRARY_JSON, {"games": []})
+        if payload.get("schema") != scan.SCHEMA:
+            STATE["library"] = payload   # something to look at while the scan runs
+            payload = scan.run()
+    with config.OVERRIDES_LOCK:
+        # From here on a change goes to the new library. One made while the scan ran is
+        # in the file already, but the scan may have read it before that.
+        STATE["library"] = payload
+        place_in_groups(config.read_json(config.OVERRIDES_JSON, {}))
+    return payload
 
 
 def place_in_groups(overrides):
@@ -119,6 +151,9 @@ def _history(stats, game, steam):
 
 
 def games_payload():
+    # Before the games. The other way round, a scan that ends in between gives the old games as
+    # the final answer, and the page does not ask again for half a minute.
+    working = {"scanning": STATE["scanning"], "sizing": STATE["sizing"]}
     tracker = STATE["tracker"]
     playing = tracker.playing() if tracker else {}
     stats = tracker.stats() if tracker else {}
@@ -140,8 +175,7 @@ def games_payload():
         })
     return {
         "generated": STATE["library"].get("generated", 0),
-        "scanning": STATE["scanning"],
-        "sizing": STATE["sizing"],
+        **working,
         "groups": [g["name"] for g in STATE["groups"] if not g["hidden"]],
         "group_details": STATE["groups"],
         "games": out,
@@ -163,12 +197,17 @@ def _dir_size(win_dir):
     return total
 
 
-def compute_sizes():
-    """Walk folder games to fill in size on disk. Slow, so it runs in the background."""
+def start_sizes():
+    """Measure in the background, unless that is happening already."""
     with _lock:
         if STATE["sizing"]:
             return
         STATE["sizing"] = True
+    threading.Thread(target=_compute_sizes, daemon=True).start()
+
+
+def _compute_sizes():
+    """Walk folder games to fill in size on disk. Slow, so it runs in the background."""
     try:
         path = os.path.join(config.DATA_DIR, "sizes.json")
         sizes = config.read_json(path, {})
@@ -620,6 +659,9 @@ def settings_payload():
     }
 
 
+_config_lock = threading.Lock()   # from reading config.json until it is written back
+
+
 def write_settings(payload):
     """Validate and merge into config.json. Returns (response, error)."""
     if not isinstance(payload, dict):
@@ -637,12 +679,17 @@ def write_settings(payload):
         except Invalid as exc:
             return None, str(exc)
 
-    stored = config.read_json(config.CONFIG_JSON, {})
-    if not isinstance(stored, dict):
-        stored = {}
-    before = config.load()
-    stored.update(changes)
-    config.write_json(config.CONFIG_JSON, stored)
+    with _config_lock:
+        # As with overrides.json: a typo in a hand edit must not cost everything else in it.
+        stored = config.read_json(config.CONFIG_JSON, None)
+        if stored is None and not os.path.exists(config.CONFIG_JSON):
+            stored = {}
+        if not isinstance(stored, dict):
+            return None, ("config.json has a mistake in it, so nothing was saved. "
+                          "Fix it by hand first.")
+        before = config.load()
+        stored.update(changes)
+        config.write_json(config.CONFIG_JSON, stored)
 
     changed = [k for k, v in changes.items() if before.get(k) != v]
     # Folders that do not exist are allowed -- a drive can be offline -- but say so. A
@@ -809,6 +856,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        if content_type == "application/json":   # answers are for now, and some are about keys
+            self.send_header("Cache-Control", "no-store")
         for key, value in (extra or {}).items():
             self.send_header(key, value)
         self.end_headers()
@@ -946,6 +995,9 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/settings":
             return self._send(200, settings_payload())
 
+        if route == "/api/view":
+            return self._send(200, view.load())
+
         if route == "/api/detect":
             return self._detect(query.get("refresh", [""])[0] == "1")
 
@@ -967,7 +1019,7 @@ class Handler(BaseHTTPRequestHandler):
             return None
         try:
             return self._post(posixpath.normpath(urlparse(self.path).path), self._body_json())
-        except (Invalid, groups.Refused) as exc:
+        except (Invalid, groups.Refused, view.Refused) as exc:
             return self._send(400, {"error": str(exc)})
 
     def _post(self, route, payload):
@@ -976,10 +1028,10 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/reveal":
             return self._reveal(payload.get("id"))
         if route == "/api/rescan":
-            threading.Thread(target=load_library, args=(True,), daemon=True).start()
+            start_scan()
             return self._send(200, {"ok": True, "scanning": True})
         if route == "/api/sizes":
-            threading.Thread(target=compute_sizes, daemon=True).start()
+            start_sizes()
             return self._send(200, {"ok": True, "sizing": True})
         if route == "/api/override":
             return self._override(payload)
@@ -993,6 +1045,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._apps_remove(payload)
         if route == "/api/settings":
             return self._settings(payload)
+        if route == "/api/view":
+            return self._send(200, {"ok": True, "view": view.change(payload)})
         if route == "/api/picture":
             return self._keep_picture(payload)
         return self._send(404, {"error": "unknown endpoint"})
@@ -1108,25 +1162,33 @@ class Handler(BaseHTTPRequestHandler):
 
     def _detect(self, refresh):
         """Detection is a few seconds of disk work, so the answer is kept."""
-        cached = STATE.get("detected")
-        if cached and not refresh:
-            return self._send(200, cached)
-        try:
-            found = detect.run(STATE["cfg"])
-        except Exception as exc:
-            print(f"[detect] failed: {exc}")
-            found = {"candidates": [], "launchers": {}, "drives": [], "error": str(exc)}
-        STATE["detected"] = found
-        return self._send(200, found)
+        found = STATE.get("detected")
+        if not found or refresh:
+            try:
+                found = detect.run(STATE["cfg"])
+            except Exception as exc:
+                print(f"[detect] failed: {exc}")
+                found = {"candidates": [], "launchers": {}, "drives": [], "error": str(exc)}
+            STATE["detected"] = found
+        # Folders can be ticked while this was looking. A folder that is in use but listed as
+        # new would come up unticked, and saving that would drop it.
+        cfg = config.load()
+        used = {p.lower().rstrip("\\/")
+                for p in (cfg.get("scan_roots") or []) + (cfg.get("extra_game_dirs") or [])}
+        listed = [{**c, "already_configured": c["path"].lower().rstrip("\\/") in used}
+                  for c in found["candidates"]]
+        return self._send(200, {**found, "candidates": listed})
 
     def _settings(self, payload):
         result, error = write_settings(payload)
         if error:
             return self._send(400, {"error": error})
-        # Reload and rescan exactly as /api/rescan does; load_library re-reads config.
-        STATE["detected"] = None
-        threading.Thread(target=load_library, args=(True,), daemon=True).start()
-        result["scanning"] = True
+        STATE["cfg"] = config.load()
+        # Only the port or the browser: nothing a scan would find differently.
+        if set(payload) - {"port", "browser"}:
+            STATE["detected"] = None
+            start_scan()
+        result["scanning"] = STATE["scanning"]
         return self._send(200, result)
 
     def _apps(self, payload):
@@ -1300,6 +1362,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if payload.get("type") not in (None, "") + scan.TYPES:
             return self._send(400, {"error": "type must be game, launcher or tool"})
+        checked = payload.get("checked") or []
+        if not isinstance(checked, list) or any(c not in scan.CHECKED for c in checked):
+            return self._send(400, {"error": f"checked must be some of: {', '.join(scan.CHECKED)}"})
         if payload.get("groups") is not None:
             try:
                 payload = dict(payload, groups=_v_groups(payload["groups"]))
@@ -1315,7 +1380,8 @@ class Handler(BaseHTTPRequestHandler):
 
         with editing_overrides() as overrides:
             rule = _rule(overrides, game_id)
-            for field in ("name", "exe", "steam_appid", "art", "hidden", "companions", "type"):
+            for field in ("name", "exe", "steam_appid", "art", "hidden", "companions", "type",
+                          "checked"):
                 if field in payload:
                     value = payload[field]
                     if value in (None, "", []):   # [] is how the companion picker says "none"

@@ -96,7 +96,7 @@ export async function sounds() {
   topView().goTo("setting:volume");
   out.louder = await during(async () => press("ArrowRight"));
   out.volume = [choices.volume, topView().tiles.get("setting:volume").value,
-    JSON.parse(localStorage.getItem("game-dashboard")).volume];
+    await wait(500).then(async () => (await (await fetch("/api/view")).json()).view.volume)];
   for (let i = 0; i < 12; i += 1) press("ArrowLeft");
   out.softest = choices.volume;
 

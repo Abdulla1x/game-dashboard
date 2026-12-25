@@ -10,6 +10,8 @@ from new_page import COUCH, COUCH_4K, DESK, PageCase  # noqa: E402
 
 
 class MovingTest(PageCase):
+    maxDiff = None
+
     def screens(self, screen, count, view):
         got = self.check("screens", screen, count)
         self.assertEqual((got["view"], got["problems"]), (view, []))
@@ -34,6 +36,28 @@ class MovingTest(PageCase):
 
     def test_the_same_while_games_are_running_on_the_couch(self):
         self.while_playing(COUCH, "couch")
+
+    def every_size(self, screen, view, per_row, check="everySize"):
+        got = self.check(check, screen, 40, others=True)
+        self.assertEqual(got, {"view": view, "problems": [], "perRow": per_row})
+
+    def test_every_tile_and_text_size_on_the_desk(self):
+        self.every_size(DESK, "desk", {"small": 11, "normal": 9, "large": 7})
+
+    def test_every_tile_and_text_size_on_the_couch(self):
+        self.every_size(COUCH, "couch", {"small": 9, "normal": 7, "large": 6})
+
+    def test_every_size_while_games_are_running_on_the_desk(self):
+        self.every_size(DESK, "desk", {"small": 11, "normal": 9, "large": 7}, "everySizeWhilePlaying")
+
+    def test_every_size_while_games_are_running_on_the_couch(self):
+        self.every_size(COUCH, "couch", {"small": 9, "normal": 7, "large": 6}, "everySizeWhilePlaying")
+
+    def test_the_orders_of_all_games(self):
+        self.assertEqual(self.check("sorting"), {
+            "hours": ["Most played", True, "66 hours", 0], "staysOnTheButton": "filter:sort",
+            "size": ["Largest", True, "194.9 GB"], "noLettersToJump": True, "fits": [],
+            "again": ["A to Z", 0, "", True]})
 
     def test_going_somewhere_and_back(self):
         self.assertEqual(self.check("goingBack", count=63), {
@@ -74,11 +98,19 @@ class MovingTest(PageCase):
             "shelfGone": {"samePlace": True, "sameTile": True, "gone": True},
             "selectedGone": True, "newCover": True, "empty": True, "fullAgain": True})
 
+    def test_what_the_browser_kept_is_taken_over_once(self):
+        self.assertEqual(self.check("takingOver", count=40), {
+            "nothingYet": False, "taken": [{"3840": {"view": "desk"}}, "xbox", False, 30, "Survival"],
+            "server": {"hints": "xbox", "sound": False, "volume": 30, "pickFrom": "Survival",
+                       "screens": {"3840": {"view": "desk"}}},
+            "browser": None, "serverCounts": 30, "without": [{"2560": {"view": "couch"}}, 70, 30]})
+
     def test_desk_or_couch_is_remembered_for_each_screen_size(self):
         self.assertEqual(self.check("choosingTheView", count=40), {
             "automatic": "desk", "screen": 2560, "chosen": "couch",
-            "saved": {"2560": "couch"}, "remembered": {"2560": "couch"},
-            "onAnotherScreen": "desk"})
+            "saved": {"2560": {"view": "couch"}}, "remembered": {"2560": {"view": "couch"}},
+            "onAnotherScreen": "desk", "cleared": {},
+            "both": {"2560": {"view": "couch"}, "2000": {"tiles": "large"}}})
 
 
 if __name__ == "__main__":
