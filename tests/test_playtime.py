@@ -196,6 +196,7 @@ class SessionTest(unittest.TestCase):
         self.now += 600
         self.restart()
         self.assertEqual(self.tracker.active_ids(), set(), "not confirmed yet")
+        self.assertEqual(self.tracker.playing(), {}, "nor does it have a start")
         self.run_for(300, self.alpha(T0))
         self.run_for(15)
         self.assertEqual(self.sessions(), [(0, 1200)])

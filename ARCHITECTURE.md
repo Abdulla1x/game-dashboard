@@ -119,7 +119,8 @@ Everything chosen is in `overrides.json`, so a scan re-applies it like any other
 ```json
 "groups": [{"name": "Story"}, {"name": "Party", "mood": "Friendslop"},
            {"name": "Weekend picks", "colour": 0}, {"name": "Survival", "hidden": true}],
-"steam:123": {"favourite": true, "groups": ["Story"], "own_groups": ["Weekend picks"]}
+"steam:123": {"favourite": true, "groups": ["Story"], "own_groups": ["Weekend picks"],
+              "status": "finished"}
 ```
 
 - **The list is the order, the names and what is hidden.** `settle` adds the moods that are
@@ -193,6 +194,8 @@ does not compete with the page's own animation for the graphics card.
   Average darkness does not work as a rule, because the soft shadow around a good logo counts as
   dark. `"logo": false` in a game's rule covers what no rule can see, such as a logo that reads as
   another name.
+- **A hidden game keeps its pictures but asks for none**, so its page does not go blank when it is
+  hidden, and showing it again costs nothing.
 - **Uploads are the only route that writes files from request data.** `POST /api/picture` passes
   `_guard`, then `pictures.keep` checks a known game id, one of three kinds, strict base64, a whole
   still WebP of the agreed size, and facts that are numbers in range. File names are a hash of the
@@ -212,7 +215,11 @@ it looks and behaves; this is what the code relies on.
 | `screens.js` | Home, All games and the menus, as bands of tiles |
 | `group-screens.js` | The board, a group's page, adding games, editing groups |
 | `typing.js`, `search.js` | The search screen, the keys on the screen and naming; what matches and in which order |
-| `changes.js` | Favourites and groups: shows a change at once, then saves it |
+| `game-page.js`, `game-actions.js` | The page of one game, and what is under More |
+| `start-game.js` | Starting a game: waiting, started, or the error |
+| `menus.js` | The menu at the side, from a function that returns its rows |
+| `motion.js` | Opening a game out of its cover, turning that round, and the start screen |
+| `changes.js`, `ask.js` | Every change: shown at once, then saved. One way to ask the server |
 | `engine.js` | `View`: positions, which tiles exist, where a direction leads |
 | `tiles.js` | How a tile looks: one function makes it, one brings it up to date |
 | `navigate.js` | Which screen is showing, and what each action does |
@@ -239,12 +246,26 @@ it looks and behaves; this is what the code relies on.
   wait for the server, because it can refuse the name.
 - **A screen can give two actions its own meaning** with `view.onFavourite` and `view.onSearch`:
   delete and space on the keys, tick while adding games. A screen with a `typing` gets the letters.
-- `navigate.js`, `input.js`, `bar.js`, `screens.js`, `group-screens.js` and `typing.js` import each
-  other. That works because they only use each other's functions later, never while loading. Keep it
-  that way.
+- **A game's page keeps an id, never a game.** Each layout looks the game up again with `gameOf`,
+  which also finds hidden games. `closeGone` closes the page when the id is gone.
+- **The larger movements are the browser's own animations** (`motion.js`). Back pauses them where they
+  are and animates to the start from there. `view.opening` keeps the screen behind visible
+  meanwhile, and a page on its way out is out of the stack already, so it cannot be in the way. When the
+  window changes size, the way back is not known any more and the page only fades.
+- **`view.onAnyPress` uses up a press**: any key, direction, button or click ends the start screen and
+  does nothing else. It returns false while there is an error to answer.
+- **Starting does not go through the queue of changes.** It can wait minutes for Windows' permission
+  window, and nothing else may wait for that. One start at a time. If its screen was closed, an error
+  comes as a message.
+- **A guess is never saved as a choice.** The Steam number, name and path are only sent when they are
+  different from what was there.
+- The modules import each other. That works because they only use each other's functions later, never
+  while loading. Keep it that way.
 
 The checks (`tests/new_page.py`, `tests/checks/`) run inside a real browser against the real server
-with made-up games. `py tests/new_page.py` serves the same library to look at by hand.
+with made-up games. **No check can start a game or open a folder:** `serve` in `tests/new_page.py`
+replaces both with fakes that work, fail, or are slow and get declined. The browser is told to
+allow motion, because it follows the Windows setting otherwise. `py tests/new_page.py` serves the same library to look at by hand.
 
 ## Playtime (`playtime.py`, `processes.py`, `steamhours.py`)
 
@@ -262,6 +283,8 @@ What keeps the numbers honest:
   a restart one continues only if the running program is older than the last sighting.
 - **A session never starts before that game's last recorded end** (`_begin`). This is what
   makes a crash between the two saves harmless. Record first, then forget.
+- **`Tracker.playing()` gives the start of confirmed sessions only.** `/api/games` sends it as
+  `playing_since`, and the page works out the time itself.
 - **A failed listing is `None`, never an empty list**, and nothing is decided until the
   library has loaded. Either mistake would end every open session.
 - **A long gap between looks is sleep**, and it splits the session.
@@ -386,11 +409,12 @@ already stored for the same reason.
 
 It is written for freshly built records, so it sets derived fields — `hidden`,
 `art_override`, `companions` — and never clears them. `enrich` works the same way, and so do
-`moods`, `groups` and `favourite`. That is fine during a scan and wrong
+`moods`, `groups`, `favourite` and `status`. That is fine during a scan and wrong
 on the in-place path `/api/override` uses to update the UI without rescanning: a cleared
 rule left the last value stuck on the live record until the next scan, which is why Unhide
 used to appear to do nothing. The route calls `scan.restore` before re-applying. Any new
-derived field has to be undone there too.
+derived field has to be undone there too. For a chosen program, `apply_overrides` first keeps what
+the scan found in `found_program`, and `restore` puts it back.
 
 ## Where the fiddly bits are
 

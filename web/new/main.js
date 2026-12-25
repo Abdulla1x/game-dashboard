@@ -4,12 +4,14 @@ import { message } from "./bar.js";
 import { onLost, watchChanges } from "./changes.js";
 import { onHold } from "./input.js";
 import { takeAnswer, takePictures } from "./library.js";
-import { fitWindow, libraryChanged, start } from "./navigate.js";
+import { fitWindow, libraryChanged, start, timePassed } from "./navigate.js";
 import { preparePictures } from "./pictures.js";
+import { onStarted } from "./start-game.js";
 
 const EVERY = 30_000;        // how often to ask for news
 const WHILE_SCANNING = 2500;
 const AFTER_A_CHANGE = 300;
+const AFTER_A_START = 5000;  // for a minute, because the server notices a game within 15 s
 
 const asked = new Set();     // pictures being made, and ones that failed since the page opened
 const jobKey = (id, kind) => `${kind} ${id}`;
@@ -37,13 +39,19 @@ function prepare(games) {
   if (due.length) work.add(due);
 }
 
+let lookingUntil = 0;
+onStarted(() => {
+  lookingUntil = Date.now() + 60_000;
+  update();
+});
+
 let timer = 0;
 let failing = false;
 
 /** Ask for the library. Also used by the checks, which send their own answers. */
 export async function update() {
   clearTimeout(timer);
-  let wait = EVERY;
+  let wait = Date.now() < lookingUntil ? AFTER_A_START : EVERY;
   try {
     const isCurrent = watchChanges();
     const answer = await fetch("/api/games");
@@ -53,6 +61,7 @@ export async function update() {
     if (!isCurrent()) wait = AFTER_A_CHANGE;   // something was changed here in the meantime
     else {
       if (takeAnswer(library)) libraryChanged();
+      else timePassed();
       prepare(library.games);
     }
     failing = false;

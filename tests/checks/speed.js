@@ -126,6 +126,17 @@ export async function speed() {
   openAddGames(names[0]);
   out.ms["tick a game"] = await repeat(20, (i) => press(i % 2 ? "ArrowRight" : "Enter"));
   goHome();
+  const pages = [[], []];
+  for (let i = 0; i < 20; i += 1) {
+    topView().goTo(shelves()[i % 9].tiles[i % 4]);
+    await frames(1);
+    pages[0].push(measure(() => press("Enter")));
+    await wait(i % 2 ? 60 : 330);   // Back while it opens, and after
+    pages[1].push(measure(() => press("Backspace")));
+    await wait(60);
+  }
+  [out.ms["open a game"], out.ms["back from a game"]] = pages.map(slowest5);
+
   out.held = await holdThroughUpdates();
   return out;
 }

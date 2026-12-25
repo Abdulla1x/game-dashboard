@@ -137,6 +137,15 @@ export class View {
     this.still();
   }
 
+  /** Where a tile is on the screen now, in layout pixels, for growing out of it. */
+  placeOf(tile) {
+    const grow = tile.type === "cover" ? GROW : 0;
+    return {
+      x: tile.x - tile.band.x - tile.width * grow, width: tile.width * (1 + 2 * grow),
+      y: tile.band.y + tile.y - this.y - tile.height * grow, height: tile.height * (1 + 2 * grow),
+    };
+  }
+
   /** Something on screen that should stay where it is: the selected tile, if it can be seen. */
   _anchor() {
     let tile = this.selected;

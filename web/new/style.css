@@ -80,7 +80,7 @@ img { display: block; }
 .view { position: absolute; inset: 0 0 92px; overflow: hidden; contain: strict; }
 [data-view="couch"] .view { bottom: 118px; }
 .view.off { content-visibility: hidden; visibility: hidden; pointer-events: none; }
-.view-home, .view-all, .view-settings, .view-group, .view-board, .view-search, .view-add, .view-edit { mask: linear-gradient(0deg, #0000, #000 30px); }
+.view-home, .view-all, .view-settings, .view-group, .view-board, .view-search, .view-add, .view-edit, .view-hidden { mask: linear-gradient(0deg, #0000, #000 30px); }
 
 .world {
   position: absolute;
@@ -502,6 +502,21 @@ img { display: block; }
   letter-spacing: -.02em;
 }
 .view-menu .world { top: 132px; }
+.view-menu.searchable .world { top: 232px; }
+.view-menu .field { position: relative; z-index: 7; margin: 8px 40px 0; background: #111; }
+.view-menu h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.view-menu .row u {
+  overflow: hidden;
+  min-width: 0;
+  max-width: 400px;
+  color: var(--quiet);
+  font-size: 28px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.view-menu .row button { display: none; }
+.view-menu .row .tick { order: 1; }   /* so all of them stand under each other */
 
 /* -- typing ------------------------------------------------------------------ */
 
@@ -509,7 +524,7 @@ img { display: block; }
 /* Too long a text loses its start, so the letter just typed is always in sight. */
 .typed, .field { justify-content: flex-end; overflow: clip visible; }
 .typed > :last-child, .field > :last-child { margin-right: auto; }
-.typed em { color: var(--quiet); font-style: normal; }
+.typed em, .field em { color: var(--quiet); font-style: normal; }
 .caret { display: inline-block; align-self: center; width: 5px; height: .8em; background: var(--action); }
 .typed .caret { margin-left: -8px; }
 
@@ -542,6 +557,117 @@ img { display: block; }
   font-size: 38px;
   font-weight: 600;
 }
+
+.view-keys p { padding: 12px 32px 0; color: var(--quiet); font-size: 26px; line-height: 1.2; }
+
+/* -- one game ---------------------------------------------------------------- */
+
+/* Below the bar, which keeps its hints. While it opens, the screen it came from is behind it. */
+.view-game, [data-view="couch"] .view-game { bottom: 0; z-index: 5; contain: layout style; }
+.behind { position: absolute; inset: 0; background: #101010; }
+.art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transform-origin: 0 0;
+  background: var(--empty);
+}
+.art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cover-art { opacity: 0; }
+.fade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--page), color-mix(in oklab, var(--page) 82%, #0000) 9%,
+    color-mix(in oklab, var(--page) 38%, #0000) 24%, #0000 42%);
+}
+[data-view="couch"] .fade::after {   /* the hints reach over the art here */
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 200px;
+  background: linear-gradient(0deg, color-mix(in oklab, var(--page) 90%, #0000), #0000);
+}
+.view-game .panel { left: 0; right: auto; border-radius: 0; background: var(--page); }
+.view-game .world { will-change: auto; }
+
+.facts { position: absolute; left: 96px; right: 72px; }
+.facts h1 {
+  font-size: 88px;
+  font-weight: 800;
+  font-stretch: 112%;
+  letter-spacing: -.02em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+.facts h1 b {
+  display: -webkit-box;
+  overflow: hidden;
+  padding-bottom: .1em;
+  margin-bottom: -.1em;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.facts h1 .long { font-size: 72px; }
+[data-view="couch"] .facts h1 .long { font-size: 50px; }
+.facts .logo { object-fit: contain; object-position: 0 100%; filter: drop-shadow(0 3px 14px #000a); }
+.facts dl { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 32px; margin-top: 36px; }
+.facts dt { font-size: 26px; }
+.facts dd { margin-top: 2px; font-size: 32px; font-weight: 600; }
+.facts .whole { grid-column: 1 / -1; }
+.facts .whole dd { display: flex; flex-wrap: wrap; overflow: hidden; gap: 0 26px; max-height: 2.5em; }
+.in-group { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
+[data-view="couch"] .facts h1 { font-size: 64px; }
+[data-view="couch"] .facts dl { gap: 14px 28px; margin-top: 24px; }
+[data-view="couch"] .facts dd { font-size: 29px; }
+
+.command .face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background-color: #ffffff1f;
+  font-size: 30px;
+  white-space: nowrap;
+}
+.command b { font-weight: 700; }
+.command .drawing { position: static; }
+.command .drawing > .icon { position: static; color: inherit; font-size: 1em; }
+.command.main .face { background-color: var(--action); color: #111; font-size: 36px; }
+[data-view="couch"] .command .face { font-size: 28px; }
+
+/* -- starting a game ----------------------------------------------------------- */
+
+.view-start, [data-view="couch"] .view-start { bottom: 0; z-index: 6; background: #101010; }
+.start-art { width: 100%; height: 100%; object-fit: cover; }
+.view-start::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #000e, #0000 60%);
+}
+.view-start.failed::after { background: linear-gradient(0deg, #000e, #000a); }
+.view-start .text { position: absolute; z-index: 1; left: 96px; right: 96px; bottom: 150px; }
+.view-start.failed .text { bottom: 270px; }
+[data-view="couch"] .view-start.failed .text { bottom: 300px; }
+.view-start .world { z-index: 1; }
+.view-start .text b {
+  display: -webkit-box;
+  overflow: hidden;
+  padding-bottom: .1em;
+  margin-bottom: -.1em;
+  font-size: 96px;
+  font-weight: 800;
+  font-stretch: 112%;
+  letter-spacing: -.02em;
+  line-height: 1.02;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.view-start p { min-height: 1.25em; margin-top: 20px; font-size: 34px; overflow-wrap: anywhere; }
+[data-view="couch"] .view-start .text b { font-size: 72px; }
 
 /* -- letters beside All games ------------------------------------------------ */
 
@@ -604,7 +730,26 @@ kbd {
 }
 [data-view="couch"] kbd { min-width: 42px; height: 42px; border-radius: 8px; font-size: 26px; }
 kbd.round { padding: 0; border-radius: 50%; }
-#buttons { display: flex; gap: 34px; font-weight: 600; }
+#buttons { display: flex; flex: none; gap: 34px; font-weight: 600; }
+#hints { flex: none; }
+
+/* What is running now. It takes the room that is left, and its name gives way first. */
+#playing { display: flex; align-items: baseline; min-width: 0; margin: 0 40px 0 auto; padding-left: 40px; gap: 12px; line-height: 60px; }
+#playing small { flex: none; font-size: inherit; }
+#playing b { overflow: hidden; color: #fff; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+#playing span { flex: none; font-variant-numeric: tabular-nums; }
+#playing::before {
+  content: "";
+  flex: none;
+  align-self: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--action);
+}
+[data-view="couch"] #playing { margin-right: 0; }
+[data-view="couch"] #playing small { display: none; }   /* the dot has to say it */
+.shows-game #playing, .shows-game #buttons { display: none; }
 #buttons button { height: 60px; }
 [data-input="pad"] #buttons,
 [data-view="couch"][data-input="key"] #buttons,
@@ -620,8 +765,10 @@ kbd.round { padding: 0; border-radius: 50%; }
   border-radius: var(--corner);
   background: var(--text);
   color: #101010;
+  width: max-content;
+  max-width: 1500px;
   font-weight: 600;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, 12px);
@@ -633,7 +780,7 @@ kbd.round { padding: 0; border-radius: 50%; }
 
 @media (hover: hover) {
   .arrows button:hover { background: var(--text); color: #101010; }
-  #buttons button:hover {
+  #buttons button:hover, #playing:hover b {
     text-decoration: underline;
     text-decoration-thickness: 3px;
     text-underline-offset: 8px;

@@ -14,10 +14,22 @@ export const UP = line('<path d="M5 15l7-7 7 7"/>');
 export const DOWN = line('<path d="M5 9l7 7 7-7"/>');
 export const CHECK = line('<path d="M4 12.5l5.5 5.5L20 7"/>');
 
+const HEART_SHAPE = '<path d="M12 20.5S3 15 3 8.8A4.8 4.8 0 0 1 12 6.6a4.8 4.8 0 0 1 9 2.2c0 6.2-9 11.7-9 11.7z"/>';
+export const HEART = line(HEART_SHAPE);
+export const HEART_FILLED = solid(HEART_SHAPE);
+export const PLAY = solid('<path d="M6 3.5v17a1 1 0 0 0 1.5.9l14-8.5a1 1 0 0 0 0-1.8l-14-8.5A1 1 0 0 0 6 3.5z"/>');
+export const STATUS_ICONS = {
+  "": line('<path d="M5 12h14"/>', 1.9),
+  want: line('<path d="M6.5 3.5h11V20.5L12 16l-5.5 4.5z"/>', 1.9),
+  playing: line('<path d="M7 4.5v15l12-7.5z"/>', 1.9),
+  finished: line('<path d="M5.5 21V4c4-2 8 2 13 0v10c-5 2-9-2-13 0"/>', 1.9),
+  dropped: line('<path d="M6 6l12 12M18 6L6 18"/>', 1.9),
+};
+
 const RING = '<circle cx="12" cy="12" r="9"/>';
 const GROUPS = {
   all: '<path d="M4 4h6v7H4zM14 4h6v7h-6zM4 15h6v5H4zM14 15h6v5h-6z"/>',
-  favourites: '<path d="M12 20.5S3 15 3 8.8A4.8 4.8 0 0 1 12 6.6a4.8 4.8 0 0 1 9 2.2c0 6.2-9 11.7-9 11.7z"/>',
+  favourites: HEART_SHAPE,
   pick: '<path d="M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3"/>',
   Story: '<path d="M12 6.5C10 4.8 7 4.2 3 4.5V18c4-.3 7 .3 9 2 2-1.7 5-2.3 9-2V4.5c-4-.3-7 .3-9 2zM12 6.5V20"/>',
   Competitive: '<path d="M7 4h10v6a5 5 0 0 1-10 0zM7 5.5H3.5V7A3.5 3.5 0 0 0 7 10.5M17 5.5h3.5V7a3.5 3.5 0 0 1-3.5 3.5M12 15v5M8 20.5h8"/>',

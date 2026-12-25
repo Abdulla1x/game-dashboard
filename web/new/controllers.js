@@ -1,7 +1,7 @@
 // Controllers. The page asks for their state once per frame.
 
 import { message, use } from "./bar.js";
-import { ACTIONS, press, release } from "./input.js";
+import { ACTIONS, isUsedUp, press, release } from "./input.js";
 import { back, choose, jump } from "./navigate.js";
 
 // The left stick starts a direction further out than it lets go, so it cannot flicker.
@@ -117,7 +117,7 @@ export function readController() {
     if (!isPressed(pad, button)) pressed.delete(button);
     else if (!pressed.has(button)) {
       pressed.add(button);
-      action();
+      if (!isUsedUp()) action();
     }
   }
   const now = directionOf(pad);

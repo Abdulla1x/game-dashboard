@@ -5,8 +5,9 @@
 import { use } from "./bar.js";
 import { readController, releaseController } from "./controllers.js";
 import { tileOf } from "./engine.js";
+import { gameOf } from "./library.js";
 import {
-  back, choose, comesLater, goToLetter, jump, openAll, openBoard, openSettings, stage,
+  back, choose, comesLater, goToLetter, jump, openAll, openBoard, openGame, openSettings, stage,
   toggleFavourite, topView,
 } from "./navigate.js";
 import { letters } from "./screens.js";
@@ -26,6 +27,10 @@ export const ACTIONS = {
   favourite: () => (topView().onFavourite || toggleFavourite)(),
 };
 
+/** A larger moment, such as the start screen, ends early on any press. That press does nothing
+    else. */
+export const isUsedUp = () => Boolean(topView().onAnyPress?.());
+
 // -- holding a direction --------------------------------------------------
 
 const held = { source: "", direction: "", due: 0 };
@@ -35,6 +40,7 @@ let whenHeld = () => {};
 export function onHold(callback) { whenHeld = callback; }
 
 export function press(source, direction) {
+  if (isUsedUp()) return;
   Object.assign(held, { source, direction, due: performance.now() + FIRST_REPEAT });
   whenHeld(true);
   topView().move(direction);
@@ -112,6 +118,13 @@ addEventListener("keydown", (event) => {
   const { key } = event;
   if (event.ctrlKey || event.metaKey || event.altKey || key === "Shift") return;
   use("key");
+  if (topView().onAnyPress && !/^F\d/.test(key)) {
+    // A key still held from before is not a new press.
+    if (event.repeat || isUsedUp()) {
+      event.preventDefault();
+      return;
+    }
+  }
   if (typeKey(event)) {
     event.preventDefault();
     return;
@@ -132,6 +145,15 @@ addEventListener("keyup", ({ key }) => {
   if (key !== heldKey) return;
   heldKey = "";
   release("key");
+});
+
+/** Pasting needs no text box. File Explorer's "Copy as path" puts quotes around a path. */
+addEventListener("paste", (event) => {
+  const { typing } = topView();
+  const [line] = (event.clipboardData?.getData("text") || "").trim().split(/[\r\n]/);
+  if (!typing || !line) return;
+  event.preventDefault();
+  typing.set(typing.text + line.replace(/^"(.*)"$/, "$1"));
 });
 
 // -- mouse ----------------------------------------------------------------
@@ -177,10 +199,12 @@ addEventListener("mouseup", (event) => {
 
 addEventListener("click", (event) => {
   stage.focus({ preventScroll: true });
+  if (isUsedUp()) return undefined;
   const view = topView();
   const at = (selector) => event.target.closest(selector);
   const button = at("button");
   if (button?.dataset.do) return ACTIONS[button.dataset.do]();
+  if (button?.dataset.playing) return openGame(gameOf(button.dataset.playing));
   if (button?.dataset.letter) return goToLetter(letters(view).get(button.dataset.letter));
   if (button?.dataset.shelf) {
     const { width, gap } = size.layout.cover;

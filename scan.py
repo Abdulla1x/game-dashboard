@@ -34,7 +34,7 @@ OWNED_SCANNERS = [
 
 # Raised when records gain fields the UI needs, so a library saved by an older version is
 # scanned again instead of being shown half empty.
-SCHEMA = 4
+SCHEMA = 5
 
 
 def collect(cfg, verbose=False):
@@ -207,6 +207,9 @@ def _entries(overrides, key):
     return out
 
 
+_PROGRAM = ("launch", "exe_path", "exe_name")
+
+
 def apply_overrides(games, overrides):
     out = []
     by_id = {g["id"]: g for g in games}
@@ -263,6 +266,8 @@ def apply_overrides(games, overrides):
         if rule.get("previous_ids"):
             game["previous_ids"] = rule["previous_ids"]
         if rule.get("exe"):
+            # Kept for restore(), so that going back to the automatic choice needs no scan.
+            game.setdefault("found_program", {k: game.get(k) for k in _PROGRAM})
             exe = rule["exe"]
             if not winpath.drive_of(exe) and game.get("install_dir"):
                 exe = winpath.join(game["install_dir"], exe)
@@ -322,7 +327,7 @@ def carry_moved(games, overrides, played_ids):
         rule = overrides.get(new["id"])
         rule = dict(rule) if isinstance(rule, dict) else {}
         for field in ("name", "steam_appid", "art", "logo", "hidden", "companions", "type",
-                      "groups", "own_groups", "favourite"):
+                      "groups", "own_groups", "favourite", "status"):
             if field in before:
                 rule.setdefault(field, before[field])
         if before.get("exe") and "exe" not in rule:
@@ -354,6 +359,7 @@ _TOOLS = re.compile(
     r"pre-game editor))$", re.I)
 
 TYPES = ("game", "launcher", "tool")
+STATUSES = ("want", "playing", "finished", "dropped")   # set by hand; most games have none
 
 
 def _auto_type(name):
@@ -370,8 +376,9 @@ def restore(game):
     if "found_name" in game:
         game["name"] = game["found_name"]
         game["steam_appid"] = game["found_appid"]
+    game.update(game.pop("found_program", {}))
     for derived in ("hidden", "art_override", "no_logo", "companions", "type", "groups",
-                    "moods", "favourite", "match", "store_title", "covers", "heroes"):
+                    "moods", "favourite", "status", "match", "store_title", "covers", "heroes"):
         game.pop(derived, None)
 
 
@@ -434,8 +441,8 @@ def enrich(games, overrides):
 
 
 def place_in_groups(games, overrides):
-    """Work out `groups` and `favourite` from the rules. Needs only what the games carry already,
-    so it can run again at any moment, for any number of games."""
+    """Work out `groups`, `favourite` and `status` from the rules. Needs only what the games
+    carry already, so it can run again at any moment, for any number of games."""
     listed = groups.settle(overrides.get("groups"))
     for game in games:
         rule = overrides.get(game["id"])
@@ -443,6 +450,7 @@ def place_in_groups(games, overrides):
         game["groups"] = (groups.resolve(rule, game.get("moods") or [], listed)
                           if game.get("type") == "game" else [])
         game["favourite"] = rule.get("favourite") is True
+        game["status"] = rule["status"] if rule.get("status") in STATUSES else None
 
 
 def _names_exactly(game, official):

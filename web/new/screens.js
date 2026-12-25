@@ -1,14 +1,15 @@
 // What is on each screen: which bands, which tiles, and what pressing one does.
 
 import { escaped } from "./html.js";
-import { NEXT, PREVIOUS, groupIcon } from "./icons.js";
+import { NEXT, PREVIOUS, STATUS_ICONS, groupIcon } from "./icons.js";
 import {
   countOf, filterGroups, gamesOf, groupColour, groupName, library, recentGames,
-  shelfGroups, shownGroups,
+  shelfGroups, shownGroups, statusOf,
 } from "./library.js";
+import { openMenu } from "./menus.js";
 import {
-  back, changeHints, changeScreen, comesLater, openAll, openGame, openGroup, showFilter,
-  sortAll, toggleFullScreen,
+  back, changeHints, changeScreen, comesLater, openAll, openGame, openGroup, openHidden, sortAll,
+  toggleFullScreen,
 } from "./navigate.js";
 import { choices } from "./choices.js";
 import { openAddGames, openEditGroups } from "./group-screens.js";
@@ -166,34 +167,28 @@ export function letters(view) {
   return first;
 }
 
-// -- the menu at the side -------------------------------------------------
-
-export const MENU_FRAME = '<div class="shade"></div><div class="panel"><h2></h2></div>';
-
-/** Which group All games shows. */
-export function filterMenu(view) {
-  const { panel, row } = size.layout;
-  view.ownWidth = panel;
-  view.ownMargin = 40;
-  view.ownHeight = size.height + size.layout.bar - 150;
-  view.el.querySelector(".panel").style.width = `${panel}px`;
-  view.el.querySelector("h2").textContent = "Show";
-  const current = view.about.group || "all";
-  ["all", ...filterGroups()].forEach((group, i) => {
-    const band = view.band(16 + i * (row + 8), row, {
-      key: `menu ${group}`, roomAbove: 20, roomBelow: 30, after: 30,
-    });
-    view.add(band, `menu:${group}`, "row", 40, panel - 80, {
-      group, title: group === "all" ? "All groups" : groupName(group), ticked: group === current,
-      look: group === current,
+/** What All games shows: everything, one group, or the games with one play status. */
+export function showFilter(about) {
+  openMenu("Show", () => {
+    const current = about.group || "all";
+    return ["all", ...filterGroups()].map((group) => ({
+      key: group, title: group === "all" ? "All groups" : groupName(group), ticked: group === current,
+      ...(statusOf(group) ? { icon: STATUS_ICONS[statusOf(group)] } : { group }),
       press: () => {
-        view.about.group = group === "all" ? null : group;
-        view.about.restart();
+        about.group = group === "all" ? null : group;
+        about.restart();
         back();
       },
-    });
+    }));
   });
-  view.first = `menu:${current}`;
+}
+
+/** Games that were hidden, to look at one and bring it back. */
+export function hiddenGames(view) {
+  const games = library.hidden;
+  title(view, "Hidden games", games.length ? countOf(games.length) : "None are hidden now");
+  view.first = games.length ? `grid:${games[0].id}` : null;
+  grid(view, games, size.layout.top + size.layout.title);
 }
 
 // -- settings -------------------------------------------------------------
@@ -220,9 +215,12 @@ export function settings(view) {
         value: document.fullscreenElement ? "On" : "Off", press: toggleFullScreen,
       }],
     ]],
-    ["Groups", [
+    ["Library", [
       ["groups", "Edit groups", {
         value: `${shownGroups().length} shown`, press: () => openEditGroups(),
+      }],
+      ["hidden", "Hidden games", {
+        value: library.hidden.length ? String(library.hidden.length) : "None", press: openHidden,
       }],
     ]],
   ];

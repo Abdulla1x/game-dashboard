@@ -82,7 +82,7 @@ function report(left) {
 }
 
 const { games } = await (await fetch("/api/games")).json();
-const shown = games.filter((g) => g.pictures);
+const shown = games.filter((g) => g.pictures && !g.hidden);
 const byId = new Map(shown.map((g) => [g.id, g]));
 for (const game of shown) {
   cards.set(game.id, template.content.firstElementChild.cloneNode(true));

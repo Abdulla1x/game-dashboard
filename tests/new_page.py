@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.server import ThreadingHTTPServer
 from unittest import mock
@@ -52,8 +53,27 @@ def library(count):
             "moods": moods, "groups": list(dict.fromkeys(moods)), "favourite": False,
             "playtime_minutes": i * 37 % 4000 if i % 3 else 0,
             "last_played": NOON - i * 40_000 if i % 3 else None,
+            "found_name": name, "found_appid": None, "size_bytes": i * 700_000_000,
         })
     return games
+
+
+def start(game):
+    """Instead of starting anything: what happens depends on the last digit of the id."""
+    started.append(game["name"])
+    kind = int(game["id"].rsplit("-", 1)[1]) % 10
+    if kind == 7:
+        time.sleep(1.8)
+        raise server.launcher.LaunchError("needs administrator permission, and the Windows prompt "
+                                          "was declined")
+    if kind == 8 and started.count(game["name"]) == 1:
+        raise server.launcher.LaunchError("executable not found: T:\\8\\Game.exe")
+    return "started"
+
+
+started = []
+PROGRAMS = [{"path": f"T:\\{folder}{name}", "name": name, "depth": 0, "size": 90_000_000, "score": 1}
+            for folder, name in (("8\\", "Game.exe"), ("8\\bin\\x64\\", "Other.exe"))]
 
 
 def picture_state(game, cfg):
@@ -135,11 +155,20 @@ def serve(count, port=0):
         mock.patch.object(server.config, "OVERRIDES_JSON", os.path.join(folder, "overrides.json")),
         mock.patch.object(server.config, "LIBRARY_JSON", os.path.join(folder, "library.json")),
         mock.patch.object(server.steamhours, "read", lambda cfg: {}),
+        # Nothing on this PC is ever started or opened by a check.
+        mock.patch.object(server.launcher, "launch", start),
+        mock.patch.object(server.launcher, "reveal", lambda game: None),
+        mock.patch.object(server.exefind, "candidates", lambda *args, **more: PROGRAMS),
+        mock.patch.object(server, "_validate_exe", lambda game, path: (True, path)),
+        mock.patch.object(server.storeinfo, "match", lambda asked: {}),
+        mock.patch.object(server.storeinfo, "items", lambda appids: {}),
+        mock.patch.object(groups, "for_tags", lambda tags: ["Story"]),
         mock.patch.object(server.pictures, "state", picture_state),
         mock.patch.object(server.art, "cache_state", lambda game, cfg: ("cover", "1-a")),
     ]
     for patch in patches:
         patch.start()
+    started.clear()
 
     def undo():
         httpd.shutdown()
@@ -152,7 +181,7 @@ def serve(count, port=0):
 
 @unittest.skipUnless(BROWSER, "no Chrome or Edge here")
 class PageCase(unittest.TestCase):
-    def check(self, name, screen=DESK, count=300, timeout=90):
+    def check(self, name, screen=DESK, count=300, timeout=90, flags=()):
         """Run one check in the page and return what it sent back."""
         for made in (("cover", "scene", "wide", "logo") if not _pictures else ()):
             for i in range(8):
@@ -170,7 +199,7 @@ class PageCase(unittest.TestCase):
         argv = [BROWSER, "--headless=new", "--disable-gpu", "--no-first-run",
                 "--remote-debugging-port=0",   # or headless Chrome closes after one look
                 f"--window-size={width},{height}", f"--force-device-scale-factor={scale}",
-                f"--user-data-dir={profile}",
+                f"--user-data-dir={profile}", *(flags or ["--force-prefers-no-reduced-motion"]),
                 f"http://127.0.0.1:{httpd.server_address[1]}/new?{name}"]
         if sys.platform.startswith("linux"):
             argv.insert(1, "--no-sandbox")

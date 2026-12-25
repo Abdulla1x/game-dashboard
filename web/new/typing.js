@@ -12,14 +12,14 @@ import { findGames, findGroups } from "./search.js";
 import { size } from "./sizes.js";
 
 const LONGEST = 40;   // the server's limit for a name too
-const CARET = '<i class="caret"></i>';
+export const CARET = '<i class="caret"></i>';
 
-/** Text somebody types. `changed` is called each time it is another text. */
-export function typedText(changed, text = "") {
+/** Text somebody types or pastes. `changed` is called each time it is another text. */
+export function typedText(changed, text = "", longest = LONGEST) {
   return {
     text,
     set(next) {
-      const cut = next.slice(0, LONGEST).replace(/^ +/, "");
+      const cut = next.slice(0, longest).replace(/^ +/, "");
       if (cut === this.text) return;
       this.text = cut;
       changed();
@@ -85,30 +85,32 @@ export function openSearch(letter = "") {
 const ROWS = ["ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ0123", "456789'&-:"];
 const EDGE = 28;
 const FIELD = 150;   // the title and the text above the keys, when a name is asked for
+const NOTE = 84;     // two lines under them
 
 const pitch = () => size.layout.key + 8;
 const keysHeight = () => 5 * pitch() + 2 * EDGE - 8;
 
 const KEYS_FRAME = '<div class="panel"></div>';
 const NAME_FRAME = `<div class="shade"></div><div class="panel"><h2></h2>
-  <div class="field"><span></span>${CARET}</div></div>`;
+  <div class="field"><span></span>${CARET}</div><p></p></div>`;
 
 function keys(view) {
   const { layout } = size;
-  const { typing, asks } = view;
-  const top = asks ? FIELD : 0;
+  const { typing, asks, note, atSide } = view;
+  const top = asks ? FIELD + (note ? NOTE : 0) : 0;
   view.ownWidth = 10 * pitch() - 8 + 2 * EDGE;
   view.ownMargin = EDGE;
   view.ownHeight = top + keysHeight();
   const middle = Math.max(20, (size.height - view.ownHeight) / 2);
   Object.assign(view.el.querySelector(".panel").style, {
     width: `${view.ownWidth}px`, height: `${view.ownHeight}px`,
-    left: `${(size.width - view.ownWidth) / 2}px`,
+    left: `${atSide ? size.margin : (size.width - view.ownWidth) / 2}px`,
     bottom: `${layout.bar + (asks ? middle : 14)}px`,
   });
   if (asks) {
     view.el.querySelector("h2").textContent = asks;
     view.el.querySelector(".field span").textContent = typing.text;
+    view.el.querySelector("p").textContent = note;
   }
 
   const row = (i) => view.band(top + EDGE + i * pitch(), layout.key,
@@ -141,6 +143,7 @@ function keysView(typing, options) {
 export function openKeys(about) {
   if (topView() !== about) return;
   const view = keysView(about.typing, {
+    atSide: about.overlay,   // not over the menu it is for
     onEdge: (direction) => { if (direction === "up") back(); },
     onClose: () => { about.keys = false; about.layOut(); },
   });
@@ -151,12 +154,12 @@ export function openKeys(about) {
 
 /**
  * Ask for a name. `save` gets the text and answers with what to do once the question is closed,
- * or with nothing when the name was refused.
+ * or with nothing when the name was refused. `note` is a line of help.
  */
-export function askName(question, text, save) {
+export function askName(question, text, save, { longest = LONGEST, note = "" } = {}) {
   let saving = false;
   const view = keysView(null, {
-    asks: question,
+    asks: question, note,
     async save() {
       if (saving) return;
       saving = true;
@@ -167,7 +170,7 @@ export function askName(question, text, save) {
       next();
     },
   });
-  view.typing = typedText(() => view.layOut(), text);
+  view.typing = typedText(() => view.layOut(), text, longest);
   view.onEnter = view.save;
   open(view);
 }

@@ -24,7 +24,7 @@ function setText(el, text) {
   if (el.textContent !== text) el.textContent = text;
 }
 
-function setImage(img, address) {
+export function setImage(img, address) {
   if (img.getAttribute("src") === address) return;
   if (address) img.src = address;
   else img.removeAttribute("src");
@@ -75,7 +75,7 @@ const ACTION_DRAWING = {
 };
 
 /** How large a logo is drawn: about the same area for every shape, inside the space it has. */
-function logoBox([width, height], roomAcross, roomDown) {
+export function logoBox([width, height], roomAcross, roomDown) {
   const scale = Math.min(roomAcross / width, roomDown / height,
     Math.sqrt((roomAcross * roomDown * 0.42) / (width * height)));
   return [Math.round(width * scale), Math.round(height * scale)];
@@ -108,6 +108,10 @@ const MAKE = {
   row: () => element(`<div class="row"><div class="face"><i class="group-icon"></i><b></b>
     <i class="tick"></i><span><button data-adjust="-1" aria-label="Previous">${PREVIOUS}</button>
     <u></u><button data-adjust="1" aria-label="Next">${NEXT}</button></span></div></div>`),
+
+  /** The large buttons on a game's page. */
+  command: ({ main }) => element(`<div class="command ${main ? "main" : ""}"><div class="face">
+    <i class="drawing"></i><b></b></div></div>`),
 
   button: ({ isKey }) => element(`<div class="button ${isKey ? "key" : ""}">
     <div class="face"></div></div>`),
@@ -153,8 +157,8 @@ const UPDATE = {
       logo.style.height = `${height}px`;
     }
     setText(name, game.name);
-    const facts = ["Continue playing", hours(game),
-      game.last ? `last played ${lastPlayed(game)}` : ""].filter(Boolean);
+    const facts = [game.since ? "Playing now" : "Continue playing", hours(game),
+      game.last && !game.since ? `last played ${lastPlayed(game)}` : ""].filter(Boolean);
     setDrawing(line, facts.map((fact) => `<span>${fact}</span>`).join(""));
     el.classList.toggle("favourite", game.favourite);
     setLabel(el, `Continue ${game.name}, ${playedLine(game)}${favouriteToo(game)}`);
@@ -181,6 +185,14 @@ const UPDATE = {
     setLabel(el, title ? `${title}: ${value}` : value);
   },
 
+  command(el, { title, icon }) {
+    const [drawing, name] = el.firstElementChild.children;
+    drawing.hidden = !icon;
+    setDrawing(drawing, icon || "");
+    setText(name, title);
+    setLabel(el, title);
+  },
+
   button(el, { title, icon, dim }) {
     if (icon) setDrawing(el.firstElementChild, icon);
     else setText(el.firstElementChild, title);
@@ -189,18 +201,16 @@ const UPDATE = {
   },
 
   /** A line in a menu or in Settings: a group, something to tick, or a value to change. */
-  row(el, { title, value, group, ticked, adjust, dim }) {
+  row(el, { title, value, group, icon: drawn, ticked, adjust, dim }) {
     el.classList.toggle("dim", Boolean(dim));
     const [icon, name, tick, choice] = el.firstElementChild.children;
-    icon.hidden = !group;
-    if (group) {
-      setGroupColour(icon, group);
-      setDrawing(icon, groupIcon(group));
-    }
+    icon.hidden = !group && !drawn;
+    if (group) setGroupColour(icon, group);
+    if (group || drawn) setDrawing(icon, drawn || groupIcon(group));
     setText(name, title);
     tick.hidden = ticked === undefined;
     setDrawing(tick, ticked ? CHECK : "");
-    choice.hidden = value === undefined;
+    choice.hidden = !value;
     choice.classList.toggle("plain", !adjust);
     setText(choice.children[1], value || "");
     setLabel(el, value ? `${title}: ${value}` : title);

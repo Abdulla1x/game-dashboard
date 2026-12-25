@@ -5,15 +5,15 @@ import { drawBar, message } from "./bar.js";
 import { setFavourite } from "./changes.js";
 import { choices, saveChoices } from "./choices.js";
 import { View } from "./engine.js";
+import { makeGamePage } from "./game-page.js";
 import { board, groupPage } from "./group-screens.js";
-import { detailsOf, library, shownGroups } from "./library.js";
-import { MENU_FRAME, all, filterMenu, home, letters, settings } from "./screens.js";
+import { detailsOf, gameOf, library, shownGroups } from "./library.js";
+import { closeBack, isLeaving, openFrom } from "./motion.js";
+import { all, hiddenGames, home, letters, settings } from "./screens.js";
 import { chooseView, clamp, fit, size } from "./sizes.js";
 
-const EASE_OUT = "cubic-bezier(.23, 1, .32, 1)";
 export const stage = document.getElementById("stage");
 const views = document.getElementById("views");
-const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 // These are kept when hidden, so going back only shows them again.
 const homeView = new View("home", home, { kept: true });
@@ -22,14 +22,21 @@ const boardView = new View("board", board, { kept: true });
 const stack = [homeView];
 
 export const topView = () => stack.at(-1);
+export const isOpen = (view) => stack.includes(view);
 
-/** Show the top screen, and whatever a menu lies over. */
+/** Whether a game's page can be seen. Its art leaves no room for what is on the bar. */
+export const showsGame = () => stack.some((view) => (
+  view.name === "game" && !view.el.classList.contains("off")));
+
+/** Show the top screen, and whatever a menu or a page that is still opening lies over. */
 function showStack() {
   let lowest = stack.length - 1;
-  while (lowest > 0 && stack[lowest].overlay) lowest -= 1;
+  while (lowest > 0 && (stack[lowest].overlay || stack[lowest].opening)) lowest -= 1;
   const visible = stack.slice(lowest);
   const elements = new Set(visible.map((view) => view.el));
-  for (const el of views.children) if (!elements.has(el)) el.classList.add("off");
+  for (const el of views.children) {
+    if (!elements.has(el) && !isLeaving(el)) el.classList.add("off");
+  }
   for (const view of visible) {
     if (view.el.parentNode !== views) views.append(view.el);
     view.el.classList.remove("off");
@@ -47,21 +54,24 @@ export function open(view) {
   showStack();
 }
 
-function close(view) {
+/** A game's page goes back to its cover, unless several screens close at once. */
+function close(view, { quick = true } = {}) {
   view.onClose?.();
-  if (!view.kept) view.el.remove();
+  if (view.kept) return;
+  if (view.name === "game" && !quick) closeBack(view);
+  else view.el.remove();
 }
 
 export function back() {
   if (stack.length < 2) return;
-  close(stack.pop());
+  close(stack.pop(), { quick: false });
   topView().refresh();
   showStack();
 }
 
 export function goHome() {
   if (stack.length < 2) return;
-  stack.splice(1).forEach(close);
+  stack.splice(1).forEach((view) => close(view));
   homeView.refresh();
   homeView.still();
   showStack();
@@ -105,7 +115,8 @@ export function openBoard() {
     return;
   }
   while (topView().overlay) back();
-  const here = topView().group || topView().selected?.band.group;
+  const here = topView().group || topView().selected?.band.group
+    || gameOf(topView().gameId)?.groups[0];
   if (stack.includes(boardView)) {
     while (topView() !== boardView) close(stack.pop());
     boardView.refresh();
@@ -124,15 +135,19 @@ export function sortAll(view) {
   drawBar();
 }
 
-export function showFilter(about) {
-  const view = new View("menu", filterMenu, { frame: MENU_FRAME, overlay: true });
-  view.about = about;
+/** The page of a game. It grows out of the tile it was opened from. */
+export function openGame(game) {
+  while (topView().overlay) back();
+  const from = topView();
+  if (!game || from.gameId === game.id) return;
+  const place = from.selected?.game?.id === game.id ? from.placeOf(from.selected) : null;
+  const view = makeGamePage(game);
+  view.opening = true;
   open(view);
-  if (!lessMotion.matches) {
-    view.el.querySelector(".panel").animate(
-      [{ transform: "translateX(60px)", opacity: 0 }, { transform: "none", opacity: 1 }],
-      { duration: 150, easing: EASE_OUT });
-  }
+  openFrom(view, place).then(() => {
+    view.opening = false;
+    if (isOpen(view)) showStack();   // what lies behind it can go now
+  }).catch(() => {});                // turned round half-way
 }
 
 export function openSettings() {
@@ -140,8 +155,13 @@ export function openSettings() {
     back();
     return;
   }
-  if (topView().overlay) back();
+  while (topView().overlay) back();
   open(new View("settings", settings));
+}
+
+export function openHidden() {
+  if (library.hidden.length) open(new View("hidden", hiddenGames));
+  else message("No games are hidden.");
 }
 
 /** Next or previous group on Home and on a group's page, letter in All games. */
@@ -183,7 +203,7 @@ export function choose() {
 }
 
 export function toggleFavourite() {
-  const game = topView().selected?.game;
+  const game = gameOf(topView().gameId) || topView().selected?.game;
   if (!game) return;
   setFavourite([game.id], !game.favourite);
   message(game.favourite ? "Removed from favourites" : "Added to favourites");
@@ -194,8 +214,6 @@ export function toggleFavourite() {
 export function comesLater(what) {
   message(`${what} will be added in a later update.`);
 }
-
-export function openGame() { comesLater("The page for one game"); }
 
 // -- settings -------------------------------------------------------------
 
@@ -238,11 +256,15 @@ export function groupRenamed(name, to) {
   for (const view of [...stack, allView]) if (view.group === name) view.group = to;
 }
 
-/** Close the pages of groups that do not exist any more. */
+/** Close the pages of groups and games that do not exist any more, and what lies over them. */
 function closeGone() {
   const top = topView();
+  const isGone = (view) => (view.gameId ? !gameOf(view.gameId)
+    : view !== allView && view.group && view.group !== "favourites" && !detailsOf(view.group));
+  let under = false;   // the screen below was closed, so a menu over it has to go too
   for (const view of stack.slice(1)) {
-    if (view === allView || !view.group || view.group === "favourites" || detailsOf(view.group)) continue;
+    under = isGone(view) || (under && view.overlay);
+    if (!under) continue;
     stack.splice(stack.indexOf(view), 1);
     close(view);
   }
@@ -255,6 +277,12 @@ export function libraryChanged() {
   visibleViews().forEach((view) => view.refresh());
   drawBar();
   prepareHidden();
+}
+
+/** A running game says for how long. */
+export function timePassed() {
+  visibleViews().filter((view) => gameOf(view.gameId)?.since).forEach((view) => view.layOut());
+  drawBar();
 }
 
 let waiting = 0;

@@ -237,8 +237,15 @@ class DueTest(PicturesCase):
         self.assertIn("logo", pictures.state(game, self.cfg))
 
     def test_only_installed_visible_games_get_pictures(self):
-        for more in ({"installed": False}, {"hidden": True}, {"type": "tool"}):
+        for more in ({"installed": False}, {"type": "tool"}):
             self.assertIsNone(pictures.state(self.game(**more), self.cfg))
+
+    def test_a_hidden_game_keeps_its_pictures_and_asks_for_none(self):
+        self.assertEqual(pictures.state(self.game(hidden=True), self.cfg), {"todo": []})
+        self.online = {"x/c.jpg": JPG}
+        self.prepare(self.game(covers=["x/c.jpg"]))
+        state = pictures.state(self.game(hidden=True, covers=["x/new.jpg"]), self.cfg)
+        self.assertEqual((state["todo"], "cover" in state), ([], True))
 
     def test_forgetting_a_game_removes_its_files(self):
         self.online = {"x/c.jpg": JPG, "x/library_hero.jpg": JPG}

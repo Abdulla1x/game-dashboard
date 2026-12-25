@@ -152,7 +152,9 @@ cover and is flagged for you to confirm.
 
 Groups come from Steam's store tags, strongest first, two per game at most. By hand a game can
 be in as many as you like. On the new page at `/new` you can mark favourites, make your own groups,
-and rename, reorder or hide any group. A renamed mood keeps finding its games.
+and rename, reorder or hide any group. A renamed mood keeps finding its games. Opening a game there
+shows its art, hours, size and groups, starts it, and lets you give it a play status: Want to play,
+Playing, Finished or Dropped.
 
 **⚙ Settings → Review names, covers and groups** lists every installed game with what was
 worked out, the doubtful ones first, and saves each correction as you make it.

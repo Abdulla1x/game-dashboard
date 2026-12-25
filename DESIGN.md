@@ -86,7 +86,7 @@ tabular.
 | Text | Desk | Couch |
 |---|---|---|
 | Starting a game | 96 | 72 |
-| Game page title, when there is no logo | 88 | 64 |
+| Game page title, when there is no logo | 88, from 37 letters on 72 | 64, from 37 letters on 50 |
 | Screen title | 72 | 64 |
 | Continue playing title, when there is no logo | 64 | 52 |
 | Side menu title | 44 | 44 |
@@ -207,12 +207,13 @@ and Pick for me.
 | Side menu | 150 ms, slides in 60 |
 | Start a game | Art widens over 400 ms, `cubic-bezier(.32,.72,0,1)`, text follows after 140 ms |
 | Pick for me | Covers run past for 820 ms, `cubic-bezier(.16,.84,.3,1)`, and slow down on the choice |
-| Message at the bottom | 160 ms in and out, stays 2.2 s |
+| Message at the bottom | 160 ms in and out, stays 2.2 s, a long one longer |
 | Pressing with the mouse | The tile gives to .97, the large one to .985, over 120 ms |
 
 - Only position, scale, opacity and clipping are animated.
 - Any press ends a larger moment early, and Back can interrupt opening half-way.
 - Nothing queues up. When a direction is released, nothing moves after it.
+- The cover stays over the art until the art can be drawn, 600 ms at most, so nothing is ever empty.
 - With "reduce motion" on in Windows: no sliding, no shuffle, and short fades instead.
 
 ## Sound
@@ -270,6 +271,19 @@ compressor keeps overlapping sounds even. Skipping Pick for me also silences wha
 **Search order:** names that start with the text, then the first letters of its words, then any word that
 starts with it, then names containing it. Accents and punctuation are ignored.
 
+## One game
+
+- **Play is selected when the page opens**, so Enter twice from a cover starts the game. While it is
+  running already, Play asks once more on the same button.
+- **What is needed once in a while is under More.** Every choice there saves at once.
+- **Play status** is one of Want to play, Playing, Finished and Dropped, or none. It is a filter in All
+  games. Covers carry no mark for it, because the heart is enough on a cover.
+- **Starting** fills the screen and says what is going on: that Windows may be asking something after
+  1.2 s, what was started with the game, or the real error, which stays until it is answered.
+- **What is running** stands on the bar with its time, and comes first on Home. That tile is how a
+  controller gets to it. The strip makes room for a long name by dropping the last key hints, and
+  gives way to the art on a game's page.
+
 ## Words
 
 Short and plain, in sentence case. A button says what happens ("Add games", "Edit group").
@@ -283,7 +297,7 @@ Measured with 300 games, in real Chrome on Windows, on the slowest 5% of presses
 | What | Limit |
 |---|---|
 | One move | 8 ms |
-| Opening All games, the board or a group, or going back | 16 ms |
+| Opening a game, All games, the board or a group, or going back | 16 ms |
 | A typed letter, a heart, a tick | 16 ms |
 | Movement after a direction is released | None |
 

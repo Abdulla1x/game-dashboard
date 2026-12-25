@@ -3,7 +3,11 @@
 
 /** `version` goes up each time something visible changed. Each group is a
     { name, mood, colour, hidden }. Everywhere else a group is just its name. */
-export const library = { games: [], groups: [], version: 0, loaded: false };
+export const library = {
+  games: [], groups: [], version: 0, loaded: false,
+  hidden: [],   // games that are here but taken out of the library, for the list in Settings
+  apps: [],     // everything that can start together with a game: { id, name, type, hidden }
+};
 
 let answer = { games: [], group_details: [] };   // the server's last answer
 let shownBefore = "";                     // what was made of it, as text
@@ -14,11 +18,16 @@ export function takeAnswer(next) {
   answer = next;
   library.loaded = true;
   const shown = answer.games.filter((g) => g.pictures).map(visibleParts);
-  const text = JSON.stringify([answer.group_details, shown]);
+  const apps = answer.games.filter((g) => g.installed)
+    .map(({ id, name, type, hidden }) => ({ id, name, type, hidden: Boolean(hidden) }));
+  const text = JSON.stringify([answer.group_details, shown, apps]);
   if (text === shownBefore) return false;
   shownBefore = text;
 
-  library.games = shown.map(withSorting).sort((a, b) => sorter.compare(a.name, b.name));
+  const sorted = shown.map(withSorting).sort((a, b) => sorter.compare(a.name, b.name));
+  library.games = sorted.filter((g) => !g.hidden);
+  library.hidden = sorted.filter((g) => g.hidden);
+  library.apps = apps;
   library.games.forEach((game, i) => { game.place = i; });
   library.groups = answer.group_details || [];
   library.version += 1;
@@ -61,6 +70,20 @@ function visibleParts(game) {
     logo: logo ? address("logo", logo) : "",
     logoSize: logo ? logo.size : null,
     wide: wide ? address("wide", wide) : "",
+    status: game.status || "",
+    since: game.playing_since || 0,
+    bytes: game.size_bytes || 0,
+    hidden: Boolean(game.hidden),
+    companions: game.companions || [],
+    folder: game.install_dir || "",
+    hasFolder: Boolean(game.install_dir),
+    // What Play runs, which is not the game's own program when it starts through a launcher.
+    program: (game.launch?.kind?.startsWith("exe") && game.launch.value) || game.exe_path || "",
+    programChosen: Boolean(game.found_program),
+    ownCover: game.art_override || "",
+    appid: game.steam_appid || 0,
+    storeTitle: game.store_title || "",
+    userAdded: Boolean(game.user_added),
   };
 }
 
@@ -79,13 +102,32 @@ function once(key, work) {
 
 // -- lists ----------------------------------------------------------------
 
-const byRecent = (a, b) => b.last - a.last || a.place - b.place;
+/** What is running comes before everything else. */
+const byRecent = (a, b) => (b.since > 0) - (a.since > 0) || b.last - a.last || a.place - b.place;
+
+/** A game by its id, also a hidden one. */
+export const gameOf = (id) => once("by id", () => (
+  new Map([...library.games, ...library.hidden].map((g) => [g.id, g])))).get(id);
+
+/** Running now, the one started last first. */
+export const playingGames = () => once("playing", () => (
+  library.games.filter((g) => g.since).sort((a, b) => b.since - a.since)));
 
 export const recentGames = () => once("recent", () => [...library.games].sort(byRecent));
+
+// The games with one play status can be listed like a group. No group's name can have a tab.
+export const STATUSES = [["want", "Want to play"], ["playing", "Playing"],
+  ["finished", "Finished"], ["dropped", "Dropped"]];
+const STATUS_GROUP = "\tstatus ";
+export const statusOf = (group) => (
+  group?.startsWith(STATUS_GROUP) ? group.slice(STATUS_GROUP.length) : "");
+export const statusName = (status) => (
+  STATUSES.find(([value]) => value === status)?.[1] || "None");
 
 /** The games of one group, most recent first. */
 export const gamesOf = (group) => once(`group ${group}`, () => {
   if (group === "all") return recentGames();
+  if (statusOf(group)) return recentGames().filter((g) => g.status === statusOf(group));
   return recentGames().filter((g) => (
     group === "favourites" ? g.favourite : g.groups.includes(group)));
 });
@@ -102,7 +144,8 @@ export const shelfGroups = () => once("shelves", () => (
 
 /** What All games can be narrowed to. */
 export const filterGroups = () => once("filters", () => (
-  ["favourites", ...shownGroups()].filter((group) => gamesOf(group).length)));
+  ["favourites", ...shownGroups(), ...STATUSES.map(([status]) => STATUS_GROUP + status)]
+    .filter((group) => gamesOf(group).length)));
 
 /** Each group's scene is the wide art of its most played game, never the same one twice. */
 export const groupScenes = () => once("scenes", () => {
@@ -131,7 +174,8 @@ export const otherScenes = () => once("others", () => {
 // -- words ----------------------------------------------------------------
 
 export const groupName = (group) => (
-  { all: "All games", favourites: "Favourites" }[group] || group);
+  { all: "All games", favourites: "Favourites" }[group]
+    || (statusOf(group) ? statusName(statusOf(group)) : group));
 
 export const countOf = (n) => `${n} ${n === 1 ? "game" : "games"}`;
 
@@ -155,6 +199,17 @@ export function hours(game) {
 
 export const playedLine = (game) => hours(game)
   || (game.last ? `Last played ${lastPlayed(game)}` : "Not played yet");
+
+/** "1 h 12 min", for a game that is running. */
+export function playingFor(game) {
+  const minutes = Math.max(0, Math.floor((Date.now() / 1000 - game.since) / 60));
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+export const megabytes = (bytes) => (bytes ? `${Math.max(1, Math.round(bytes / 2 ** 20))} MB` : "");
+export const sizeOf = ({ bytes }) => (
+  bytes >= 2 ** 30 ? `${(bytes / 2 ** 30).toFixed(1)} GB` : megabytes(bytes));
 
 // -- colours --------------------------------------------------------------
 
@@ -183,3 +238,7 @@ export const glow = (game) => {
   const strength = game.strength > 0.03 ? Math.min(0.17, game.strength * 2.2) : 0.02;
   return `oklch(.6 ${strength} ${game.hue} / .5)`;
 };
+
+/** Behind the text of a game's page. Dark yellow looks like mud, so it stays nearly grey. */
+export const pageColour = ({ hue, strength }) => (
+  `oklch(.225 ${hue > 40 && hue < 128 ? Math.min(0.028, strength) : strength} ${hue})`);

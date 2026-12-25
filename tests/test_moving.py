@@ -25,6 +25,16 @@ class MovingTest(PageCase):
     def test_the_same_with_a_small_library(self):
         self.screens(COUCH_4K, 40, "couch")
 
+    def while_playing(self, screen, view):
+        got = self.check("screensWhilePlaying", screen, 40)
+        self.assertEqual((got["view"], got["problems"]), (view, []))
+
+    def test_the_same_while_games_are_running_on_the_desk(self):
+        self.while_playing(DESK, "desk")
+
+    def test_the_same_while_games_are_running_on_the_couch(self):
+        self.while_playing(COUCH, "couch")
+
     def test_going_somewhere_and_back(self):
         self.assertEqual(self.check("goingBack", count=63), {
             "allOpened": "all", "sameTileAndPlace": True, "shiftTab": "all",
