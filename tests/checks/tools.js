@@ -1,6 +1,6 @@
 // What the checks share: pressing keys, faking controllers, changing the library.
 
-import { setStatus, watchChanges } from "/changes.js";
+import { makeGroup, putInGroup, setStatus, watchChanges } from "/changes.js";
 import { choices } from "/choices.js";
 import { openCovers } from "/covers.js";
 import { openActions } from "/game-actions.js";
@@ -13,6 +13,7 @@ import {
   goHome, openAll, openBoard, openCheck, openFolders, openGame, openGroup, openSettings, topView,
 } from "/navigate.js";
 import { openPick } from "/pick.js";
+import { openRules } from "/rules-screen.js";
 import { showFilter } from "/screens.js";
 import { openSpace } from "/space.js";
 import { startGame } from "/start-game.js";
@@ -66,7 +67,8 @@ export async function saved() {
       && (game.status || "") === ours.get(game.id).status
       && Boolean(game.hidden) === ours.get(game.id).hidden
       && (game.companions || []).join() === ours.get(game.id).companions.join()
-      && game.groups.join() === ours.get(game.id).groups.join()));
+      && game.groups.join() === ours.get(game.id).chosen.join()
+      && (game.left_out || []).join() === ours.get(game.id).leftOut.join()));
 }
 saved.quiet = () => until(() => watchChanges()());
 
@@ -88,6 +90,7 @@ const more = (key) => {
 };
 
 const gamePicked = "folder:T--8";
+const ruled = "A group that fills itself by its rules";
 
 /** All games with only one of its lists. */
 export function showOnly(group) {
@@ -109,6 +112,19 @@ export const SCREENS = {
   "a group found by searching": () => { goHome(); openSearch("surv"); },
   "add games": () => { goHome(); openAddGames("Survival"); },
   "edit groups": () => { goHome(); openEditGroups(); },
+  "a new group": () => { goHome(); openBoard(); topView().goTo("new"); press("Enter"); },
+  "combine groups": () => { topView().goTo("menu:combine"); press("Enter"); },
+  "rules of a group": async () => {
+    if (!library.groups.some((g) => g.name === ruled)) {
+      await makeGroup(ruled, { groups: ["Survival", "Chill & building"], hours: "under2" });
+      putInGroup(["folder:T--0", "folder:T--1"], ruled, true);
+      putInGroup(["folder:T--6"], ruled, false);
+    }
+    goHome();
+    openRules(ruled);
+  },
+  "where its games come from": () => { topView().goTo("rule:groups"); press("Enter"); },
+  "a group with rules": () => { goHome(); openGroup(ruled); },
   "name a group": () => { goHome(); askName("Name the new group", "x", () => {}); },
   menu: () => { openAll(); showFilter(topView()); },
   settings: () => { goHome(); openSettings(); },

@@ -25,17 +25,44 @@ class GroupsPageTest(PageCase):
 
     def test_a_group_from_its_name_to_its_end(self):
         self.assertEqual(self.check("ownGroup"), {
-            "goesOnToChoosing": True, "fourAdded": 4, "ticked": True, "moodsStay": True,
+            "usualWay": "menu:choose", "goesOnToChoosing": True, "fourAdded": 4, "ticked": True, "moodsStay": True,
             "saved": True, "lastShelf": True, "twoUp": True, "takenNameRefused": True,
             "renamed": True, "moodRenamed": True, "hidden": True, "notOnTheBoard": True,
             "savedToo": True, "asks": "Sure? Delete", "takenBack": "Delete", "deleted": True,
             "itsPageIsGone": "board", "savedAtLast": True})
 
+    def test_a_group_that_fills_itself(self):
+        self.assertEqual(self.check("fillingByRules"), {
+            "third": "menu:rules", "emptyAtFirst": [0, "rule:groups", True], "hours": [True] * 4,
+            "anyAgain": ["Any", 0], "saved": True, "from": "Survival, Competitive",
+            "together": ["Over 50 GB", True], "covers": True, "anyGroup": True, "notItself": True,
+            "savedToo": True, "onHome": True, "itsPage": [True, True], "notForMoods": True})
+
+    def test_the_limits_of_every_rule(self):
+        self.assertEqual(self.check("ruleLimits", count=40), {"fits": [
+            "", "", "under5", "to50", "over50", "never", "month", "", "long", "month",
+            "none", "under2", "under2", "to20", "over20"]})
+
+    def test_what_is_chosen_by_hand_wins(self):
+        self.assertEqual(self.check("byHandWins"), {
+            "ticksAreRight": True, "chosen": [True, False], "otherRule": [True, False],
+            "sameRule": [True, False], "stillOut": False, "saved": True,
+            "words": "1 added, 1 taken out", "asks": "Sure? Forget these", "takenBack": "By hand",
+            "forgotten": True, "savedToo": True, "stopped": True, "savedAtLast": True})
+
+    def test_combining_with_a_controller(self):
+        self.assertEqual(self.check("combining"), {
+            "starts": ["menu:Story", "Tick two or more"], "done": "Combine 2 groups",
+            "name": "Story + Survival", "both": True, "saved": True, "follows": True,
+            "andLeaves": True, "throughTwo": True, "noCircle": True, "scenes": 11,
+            "sourceGone": [0, 0], "saysSo": "Deleted, so none fit", "savedToo": True,
+            "emptyLeadsToRules": "rules"})
+
     def test_what_is_shown_is_what_is_saved(self):
         self.assertEqual(self.check("saving"), {
             "oldAnswerIgnored": 40, "inOrder": True,
             "failure": [40, "The dashboard is not answering, so that was not saved."],
-            "closed": "home", "choices": "screens,hints,sound,volume,pickFrom"})
+            "closed": "home", "choices": "screens,hints,theme,sound,volume,pickFrom"})
 
     def many_groups(self, screen):
         self.assertEqual(self.check("manyGroups", screen, 80), {

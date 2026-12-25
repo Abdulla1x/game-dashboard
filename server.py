@@ -1574,12 +1574,24 @@ class Handler(BaseHTTPRequestHandler):
             place_in_groups(overrides)
         return self._send(200, {"ok": True})
 
+    @staticmethod
+    def _known_ids(ids):
+        """Only games that exist, which keeps the reserved lists in overrides.json out of reach."""
+        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+            raise Invalid("keep must be a list of games")
+        known = {g["id"] for g in STATE["library"].get("games", [])}
+        unknown = [i for i in ids if i not in known]
+        if unknown:
+            raise Invalid(f"no such game: {unknown[0]}")
+        return ids
+
     def _change_groups(self, payload):
-        """Make, rename, delete, hide or order groups. Answers with the groups as they are now."""
+        """Make, rename, delete, hide or order groups, or say what one fills itself by. Answers with
+        the groups as they are now."""
         name, change = payload.get("name"), payload.get("change")
         with editing_overrides() as overrides:
             if change == "make":
-                name = groups.make(overrides, name)
+                name = groups.make(overrides, name, payload.get("rules"))
             elif change == "rename":
                 name = groups.rename(overrides, name, payload.get("to"))
             elif change == "delete":
@@ -1588,8 +1600,14 @@ class Handler(BaseHTTPRequestHandler):
                 groups.hide(overrides, name, payload.get("hidden"))
             elif change == "order":
                 groups.order(overrides, payload.get("names"))
+            elif change == "rules":
+                groups.set_rules(overrides, name, payload.get("rules"))
+            elif change == "stop":
+                groups.stop(overrides, name, self._known_ids(payload.get("keep")))
+            elif change == "forget":
+                groups.forget(overrides, name)
             else:
-                raise Invalid("change must be make, rename, delete, hide or order")
+                raise Invalid("change must be make, rename, delete, hide, order, rules, stop or forget")
             config.write_json(config.OVERRIDES_JSON, overrides)
             place_in_groups(overrides)
             listed = STATE["groups"]

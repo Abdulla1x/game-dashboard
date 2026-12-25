@@ -116,6 +116,7 @@ export async function padTyping() {
   goHome();
   openBoard();
   topView().goTo("new");
+  await push(pad, 0);
   await push(pad, CROSS);
   for (const letter of "CO OP") await pressKey(letter === " " ? "Space" : letter);
   out.capitals = topView().typing.text;

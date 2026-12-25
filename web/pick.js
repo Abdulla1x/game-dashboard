@@ -18,6 +18,7 @@ import { setImage } from "./tiles.js";
 
 const COVERS = 9;   // that run past
 const STOP = 7;     // the one it stops on, so there is one behind it too
+const MOST_GROUPS = 3;   // in the line under the name
 const APART = 36;
 const BUTTONS = 84;
 const LONG_NAME = 36;
@@ -113,7 +114,7 @@ function pickScreen(view) {
   words.hidden = view.running;
   if (view.running || !game) return;
   setImage(view.deal.cover, game.cover);
-  const facts = [game.since ? `Playing now, ${playingFor(game)}` : playedLine(game), ...game.groups];
+  const facts = [game.since ? `Playing now, ${playingFor(game)}` : playedLine(game), ...game.groups.slice(0, MOST_GROUPS)];
   const html = facts.map((fact) => `<span>${escaped(fact)}</span>`).join("");
   words.firstElementChild.textContent = game.name;
   words.firstElementChild.classList.toggle("long", game.name.length > LONG_NAME);

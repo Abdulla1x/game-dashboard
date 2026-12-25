@@ -3,9 +3,11 @@
 import { message } from "./bar.js";
 import { deleteGroup, hideGroup, makeGroup, moveGroup, putInGroup, renameGroup } from "./changes.js";
 import { View } from "./engine.js";
-import { ADD, DOWN, EDIT, UP } from "./icons.js";
+import { ADD, COMBINE, DOWN, EDIT, RULES, UP } from "./icons.js";
 import { countOf, detailsOf, gamesOf, groupName, library, shownGroups } from "./library.js";
-import { goBack, open, openAll, openGroup, openGroupFromBoard } from "./navigate.js";
+import { openMenu } from "./menus.js";
+import { back, goBack, open, openAll, openGroup, openGroupFromBoard } from "./navigate.js";
+import { combineGroups, groupByRules, openRules } from "./rules-screen.js";
 import { grid, title } from "./screens.js";
 import { findGames } from "./search.js";
 import { clamp, size } from "./sizes.js";
@@ -70,13 +72,16 @@ export function groupPage(view) {
   const { layout } = size;
   const games = gamesOf(group);
   const own = group !== "favourites";
-  const note = games.length || own ? countOf(games.length)
-    : "None yet. Press the heart on a game to add it.";
+  const filling = Object.keys(detailsOf(group)?.rules || {}).length > 0;
+  let note = `${countOf(games.length)}${filling ? ", fills itself" : ""}`;
+  if (!games.length && filling) note = "No game fits its rules";
+  if (!games.length && !own) note = "None yet. Press the heart on a game to add it.";
   title(view, groupName(group), note, group);
-  view.first = games.length ? `grid:${games[0].id}` : "group:add";
+  view.first = games.length ? `grid:${games[0].id}` : filling ? "group:rules" : "group:add";
   const y = own ? buttons(view, [
     ["group:add", "Add games", layout.buttons[0], () => openAddGames(group)],
     ["group:edit", "Edit group", layout.buttons[1], () => openEditGroups(group)],
+    ...(detailsOf(group)?.mood ? [] : [["group:rules", "Rules", layout.buttons[2], () => openRules(group)]]),
   ]) : layout.top + layout.title;
   grid(view, games, y);
 }
@@ -177,7 +182,17 @@ export function openEditGroups(group) {
   open(view);
 }
 
+/** Three ways to begin. The first one is the usual one, so it is selected. */
 function newGroup() {
+  const then = (next) => () => { back(); next(); };
+  openMenu("New group", () => [
+    { key: "choose", icon: ADD, title: "Choose the games", press: then(groupByHand) },
+    { key: "combine", icon: COMBINE, title: "Combine groups", press: then(combineGroups) },
+    { key: "rules", icon: RULES, title: "Fill it by rules", press: then(groupByRules) },
+  ]);
+}
+
+function groupByHand() {
   askName("Name the new group", "", async (typed) => {
     const name = await makeGroup(typed);
     return name && (() => openAddGames(name));

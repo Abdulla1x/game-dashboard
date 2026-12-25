@@ -2,12 +2,14 @@
 // is on the screen.
 
 import { choices } from "/choices.js";
-import { deleteGroup, putInGroup, setFavourite } from "/changes.js";
+import {
+  deleteGroup, makeGroup, putInGroup, setFavourite, setRules, setStatus,
+} from "/changes.js";
 import { tileOf } from "/engine.js";
 import { openAddGames, openEditGroups } from "/group-screens.js";
 import { detailsOf, gamesOf, library, shelfGroups, shownGroups } from "/library.js";
 import { goHome, openBoard, openGroup, topView } from "/navigate.js";
-import { DUALSENSE, frames, plugIn, press, push, saved, shelves, type, until } from "./tools.js";
+import { DUALSENSE, change, frames, plugIn, press, push, saved, shelves, type, until } from "./tools.js";
 
 const at = () => `${topView().name}:${topView().selected?.key ?? ""}`;
 const order = () => library.groups.map((g) => g.name);
@@ -128,6 +130,8 @@ export async function ownGroup() {
   press("Tab");
   go("new");
   press("Enter");
+  out.usualWay = topView().selected.key;
+  press("Enter");
   type(name);
   press("Enter");
   press("Enter");   // a second press while it is being saved
@@ -204,6 +208,222 @@ export async function ownGroup() {
   press("Escape");
   out.itsPageIsGone = topView().name;
   out.savedAtLast = await saved();
+  return out;
+}
+
+// The made-up games have a multiple of 37 minutes and of 0.65 GB. Every third was never played.
+const HOURS = { none: (g) => !g.last && !g.seconds, under2: (g) => g.last && g.seconds < 7200,
+  to20: (g) => g.seconds >= 7200 && g.seconds < 72_000, over20: (g) => g.seconds >= 72_000 };
+const same = (group, fits) => {
+  const [got, want] = [gamesOf(group), library.games.filter(fits)].map((l) => l.map((g) => g.id).sort().join());
+  return got === want && want !== "";
+};
+const row = (key) => topView().tiles.get(`rule:${key}`);
+
+/** A group made by rules, on the screen, with the keyboard. */
+export async function fillingByRules() {
+  const out = {};
+  const name = "Quick ones";
+  press("Tab");
+  go("new");
+  press("Enter");
+  press("ArrowUp");
+  press("ArrowDown");
+  press("ArrowDown");
+  press("ArrowDown");
+  out.third = topView().selected.key;
+  press("Enter");
+  type(name);
+  press("Enter");
+  await until(() => topView().name === "rules");
+  out.emptyAtFirst = [gamesOf(name).length, topView().selected.key, topView().bands[0].html.includes("Choose a rule")];
+
+  go("rule:hours");
+  out.hours = ["none", "under2", "to20", "over20"].map((answer) => {
+    press("ArrowRight");
+    return same(name, HOURS[answer]) && topView().selected.key === "rule:hours";
+  });
+  press("ArrowRight");
+  out.anyAgain = [row("hours").value, gamesOf(name).length];
+  for (let i = 0; i < 3; i += 1) press("ArrowRight");
+  out.saved = await saved();
+
+  // Together with groups and a size: all of them have to fit.
+  go("rule:groups");
+  press("Enter");
+  for (const from of ["Survival", "Competitive"]) { go(`menu:${from}`); press("Enter"); }
+  press("Escape");
+  out.from = row("groups").value;
+  go("rule:size");
+  press("ArrowLeft");
+  out.together = [row("size").value, same(name, (g) => HOURS.to20(g) && g.bytes >= 50 * 2 ** 30
+    && (g.groups.includes("Survival") || g.groups.includes("Competitive")))];
+  out.covers = [...topView().tiles.keys()].filter((key) => key.startsWith("grid:")).length === gamesOf(name).length;
+  go("rule:groups");
+  press("Enter");
+  go("menu:\tany");
+  press("Enter");
+  out.anyGroup = topView().tiles.get("menu:\tany").ticked && !topView().tiles.get("menu:Competitive").ticked;
+  out.notItself = !topView().tiles.has(`menu:${name}`);
+  press("Escape");
+  out.savedToo = await saved();
+
+  goHome();
+  out.onHome = shelves().some((b) => b.group === name);
+  openGroup(name);
+  out.itsPage = [topView().tiles.has("group:rules"), topView().bands[0].html.includes("fills itself")];
+  openGroup("Story");
+  out.notForMoods = !topView().tiles.has("group:rules");
+  return out;
+}
+
+/** Every answer of the other rules, exactly at its limits. */
+export async function ruleLimits() {
+  const out = {};
+  const now = Math.floor(Date.now() / 1000);
+  const [DAY, GB] = [86_400, 2 ** 30];
+  const id = library.games[0].id;
+  const fitting = async (kind, answers, edit) => {
+    await saved.quiet();   // an answer from beside a change is thrown away
+    await change((games) => Object.assign(games.find((g) => g.id === id), edit));
+    return answers.filter((answer) => {
+      setRules("Test", { [kind]: answer });
+      return gamesOf("Test").some((g) => g.id === id);
+    }).join();
+  };
+  await makeGroup("Test", {});
+  await change(() => {});    // from here on the page sees made-up answers, which know the group
+  const kinds = { size: ["under5", "to50", "over50"], last: ["month", "long", "never"],
+    hours: ["none", "under2", "to20", "over20"] };
+  const list = [
+    ["size", { size_bytes: 0 }], ["size", { size_bytes: null }], ["size", { size_bytes: 5 * GB - 1 }],
+    ["size", { size_bytes: 5 * GB }], ["size", { size_bytes: 50 * GB }],
+    ["last", { last_played: null }], ["last", { last_played: now - 29 * DAY }],
+    ["last", { last_played: now - 31 * DAY }], ["last", { last_played: now - 92 * DAY }],
+    ["last", { last_played: now - 400 * DAY, playing_since: now }],
+    ["hours", { playtime_seconds: 0, last_played: null, playing_since: null }],
+    ["hours", { playtime_seconds: 0, last_played: now }], ["hours", { playtime_seconds: 7199 }],
+    ["hours", { playtime_seconds: 7200 }], ["hours", { playtime_seconds: 72_000 }],
+  ];
+  out.fits = [];
+  for (const [kind, edit] of list) out.fits.push(await fitting(kind, kinds[kind], edit));
+  return out;
+}
+
+/** What somebody chose by hand stays, whatever the rules say afterwards. */
+export async function byHandWins() {
+  const out = {};
+  const name = "Quick ones";
+  await makeGroup(name, { hours: "none" });
+  const isIn = (game) => gamesOf(name).some((g) => g.id === game.id);
+  const [outside, inside] = [library.games.find(HOURS.over20), library.games.find(HOURS.none)];
+  openAddGames(name);
+  go(`grid:${inside.id}`);
+  out.ticksAreRight = topView().selected.ticked;
+  press("Enter");
+  go(`grid:${outside.id}`);
+  press(" ");
+  const chosen = () => [isIn(outside), isIn(inside)];
+  out.chosen = chosen();
+  setRules(name, { hours: "over20" });
+  out.otherRule = chosen();
+  setRules(name, { hours: "none" });
+  out.sameRule = chosen();
+  // Taken out while no rule wants it. It must not come in later by itself.
+  setRules(name, { hours: "under2" });
+  putInGroup([outside.id], name, false);
+  setRules(name, { hours: "over20" });
+  out.stillOut = isIn(outside);
+  putInGroup([outside.id], name, true);
+  setRules(name, { hours: "none" });
+  out.saved = await saved();
+
+  goHome();
+  openGroup(name);
+  go("group:rules");
+  press("Enter");
+  out.words = row("hand").value;
+  go("rule:hand");
+  press("Enter");
+  out.asks = row("hand").title;
+  press("ArrowUp");
+  await frames(2);
+  out.takenBack = row("hand").title;
+  press("ArrowDown");
+  press("Enter");
+  press("Enter");
+  out.forgotten = same(name, HOURS.none) && !row("hand");
+  out.savedToo = await saved();
+
+  // An ordinary group again, with the same games, that no longer changes by itself.
+  putInGroup([inside.id], name, false);
+  const before = gamesOf(name).map((g) => g.id).sort().join();
+  go("rule:stop");
+  press("Enter");
+  press("Enter");
+  out.stopped = topView().name === "group" && detailsOf(name).rules === null
+    && gamesOf(name).map((g) => g.id).sort().join() === before;
+  out.savedAtLast = await saved();
+  return out;
+}
+
+/** Two groups shown as one, with a controller. Then what happens to the group they are in. */
+export async function combining() {
+  const out = {};
+  const pad = plugIn(DUALSENSE);
+  await frames(2);
+  openBoard();
+  go("new");
+  await push(pad, 0);
+  await push(pad, 13);
+  await push(pad, 0);
+  out.starts = [topView().selected.key, topView().tiles.get("menu:\tdone").title];
+  await push(pad, 0);
+  go("menu:Survival");
+  await push(pad, 0);
+  go("menu:\tdone");
+  out.done = topView().selected.title;
+  await push(pad, 0);
+  const name = topView().typing.text;
+  out.name = name;
+  topView().save();
+  await until(() => topView().name === "group");
+  const both = (g) => g.groups.includes("Story") || g.groups.includes("Survival");
+  out.both = topView().group === name && same(name, both);
+  out.saved = await saved();
+
+  // A game that joins one of them later is in here too.
+  const other = library.games.find((g) => !both(g));
+  putInGroup([other.id], "Story", true);
+  out.follows = gamesOf(name).some((g) => g.id === other.id);
+  putInGroup([other.id], "Story", false);
+  out.andLeaves = !gamesOf(name).some((g) => g.id === other.id);
+
+  // A group from a group, and no circles.
+  await makeGroup("Wanted ones", { groups: [name], status: "want" });
+  const wanted = gamesOf(name)[3];
+  setStatus([wanted.id], "want");
+  setStatus([other.id], "want");
+  out.throughTwo = gamesOf("Wanted ones").map((g) => g.id).join() === wanted.id;
+  const { openRules } = await import("/rules-screen.js");
+  openRules(name);
+  go("rule:groups");
+  press("Enter");
+  out.noCircle = !topView().tiles.has("menu:Wanted ones") && !topView().tiles.has(`menu:${name}`);
+
+  // The source goes: nothing fits, and not everything.
+  goHome();
+  out.scenes = shelves().length;
+  await deleteGroup(name);
+  out.sourceGone = [gamesOf("Wanted ones").length, detailsOf("Wanted ones").rules.groups.length];
+  openRules("Wanted ones");
+  out.saysSo = row("groups").value;
+  out.savedToo = await saved();
+  goHome();
+  const shelf = shelves().find((b) => b.group === "Wanted ones");
+  topView().goTo(shelf.tiles[0]);
+  press("Enter");
+  out.emptyLeadsToRules = topView().name;
   return out;
 }
 

@@ -1,8 +1,10 @@
 // The games and groups to show, made from /api/games. Everything the page draws comes from
 // here, so "did anything visible change" is one comparison.
 
+import { LONG_AGO, STATUSES, fillGroups, neverPlayed } from "./rules.js";
+
 /** `version` goes up each time something visible changed. Each group is a
-    { name, mood, colour, hidden }. Everywhere else a group is just its name. */
+    { name, mood, colour, hidden, rules }. Everywhere else a group is just its name. */
 export const library = {
   games: [], groups: [], version: 0, loaded: false,
   scanning: false, sizing: false, scanned: 0,   // what the server is doing, and its last scan
@@ -22,6 +24,7 @@ export function takeAnswer(next) {
   answer = next;
   library.loaded = true;
   const shown = answer.games.filter((g) => g.pictures).map(visibleParts);
+  fillGroups(shown.filter(isMine), answer.group_details || []);
   const apps = answer.games.filter((g) => g.installed)
     .map(({ id, name, type, hidden }) => ({ id, name, type, hidden: Boolean(hidden) }));
   const { scanning = false, sizing = false, generated: scanned = 0 } = answer;
@@ -64,7 +67,9 @@ function visibleParts(game) {
   return {
     id: game.id,
     name: game.name,
-    groups: game.groups || [],
+    groups: game.groups || [],   // fillGroups adds the ones that fill themselves
+    chosen: game.groups || [],
+    leftOut: game.left_out || [],
     favourite: Boolean(game.favourite),
     seconds: game.playtime_seconds || 0,
     last: game.last_played || 0,
@@ -149,8 +154,6 @@ export const playingGames = () => once("playing", () => (
 export const recentGames = () => once("recent", () => [...library.games].sort(byRecent));
 
 // The games with one play status can be listed like a group. No group's name can have a tab.
-export const STATUSES = [["want", "Want to play"], ["playing", "Playing"],
-  ["finished", "Finished"], ["dropped", "Dropped"]];
 const STATUS_GROUP = "\tstatus ";
 export const statusOf = (group) => (
   group?.startsWith(STATUS_GROUP) ? group.slice(STATUS_GROUP.length) : "");
@@ -163,7 +166,6 @@ export const UNPLAYED = "\tunplayed";
 /** Not running and not played for three months, as far as anything here knows. What was put away
     longest ago comes first, and what was never seen running last. */
 export const LYING = "\tlying";
-const LONG = 91 * 86_400;
 
 /** What else All games can show. They are not groups, and nothing picks from these two. */
 export const ABSENT = "\tabsent";
@@ -176,11 +178,11 @@ export const gamesOf = (group) => once(`group ${group}`, () => {
   if (group === "all") return recentGames();
   if (group in OTHERS) return [...(group === TOOLS ? library.tools : library.absent)].sort(byRecent);
   if (group === LYING) {
-    const before = Date.now() / 1000 - LONG;
+    const before = Date.now() / 1000 - LONG_AGO;
     return library.games.filter((g) => !g.since && g.last < before)
       .sort((a, b) => (a.last || Infinity) - (b.last || Infinity) || a.place - b.place);
   }
-  if (group === UNPLAYED) return recentGames().filter((g) => !g.last && !hours(g));
+  if (group === UNPLAYED) return recentGames().filter(neverPlayed);
   if (statusOf(group)) return recentGames().filter((g) => g.status === statusOf(group));
   return recentGames().filter((g) => (
     group === "favourites" ? g.favourite : g.groups.includes(group)));
@@ -191,6 +193,10 @@ export const detailsOf = (group) => library.groups.find((g) => g.name === group)
 /** Every group that is not hidden, in the chosen order. */
 export const shownGroups = () => once("shown", () => (
   library.groups.filter((g) => !g.hidden).map((g) => g.name)));
+
+/** Whether it takes games by rules, and not only by hand. */
+export const fillsItself = (group) => Boolean(detailsOf(group)?.rules);
+export { STATUSES };
 
 /** Groups with a shelf on Home. An empty mood has none, an empty group of one's own does. */
 export const shelfGroups = () => once("shelves", () => (

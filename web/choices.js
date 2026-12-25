@@ -10,6 +10,7 @@ const SOON = 250;               // ms, so that turning the volume up is one requ
 export const choices = {
   screens: {},      // screen width in real pixels -> { view, tiles, text }, see sizes.js
   hints: "auto",    // or "xbox", "playstation", "plain"
+  theme: "midnight",   // see themes.js
   sound: true,      // menu sounds
   volume: 50,       // 10 to 100
   pickFrom: "all",  // what Pick for me chooses from, see pickSources in library.js
@@ -18,6 +19,7 @@ export const choices = {
 const known = {
   screens: (value) => value && typeof value === "object",
   hints: (value) => ["auto", "xbox", "playstation", "plain"].includes(value),
+  theme: (value) => ["midnight", "forest", "ember", "ocean", "black"].includes(value),
   sound: (value) => typeof value === "boolean",
   volume: (value) => value >= 10 && value <= 100,
   pickFrom: (value) => value && typeof value === "string",

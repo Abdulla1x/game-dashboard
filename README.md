@@ -71,6 +71,10 @@ It works with a mouse, a keyboard or a controller, at a desk or on a TV.
 - **Cover** shows the covers Steam, the Microsoft Store and SteamGridDB have for the game's name, or for
   any other name you type. SteamGridDB has by far the most, and needs a free key under
   **Settings → Accounts**. You can also use a picture of your own.
+- **Groups that fill themselves**: a group can take its games from other groups, hours played, last
+  played, size and play status, and follows by itself when something changes. See
+  [Names and groups](#names-and-groups).
+- **Themes**: five looks under **Settings → Theme**. Black is for a TV in a dark room.
 - **Play status** is Want to play, Playing, Finished or Dropped.
 - **Pick for me** chooses a game for you, from everything or from one group.
 - **Stats** shows what you play most, how much over time, on which days and at what time, and what has been
@@ -204,6 +208,17 @@ Multiplayer, Friendslop, Racing & driving, Chill & building, Survival, Souls gam
 aim. By hand a game can be in as many as you like. You can make your own groups, and rename,
 reorder or hide any group. A renamed mood keeps finding its games.
 
+**Groups → New group** offers three ways to make one:
+
+- **Choose the games** yourself.
+- **Combine groups.** The new group shows every game of the ones you tick. Those stay as they are,
+  and a game that joins one of them later turns up here too.
+- **Fill it by rules.** Take games by group, hours played, last played, size and play status. A game
+  has to fit every rule you set, and the covers below change as you set them.
+
+**Rules** on a group's page changes them later. What you add or take out by hand always wins over the
+rules. **Stop filling by itself** keeps the games that are in it and turns it into an ordinary group.
+
 **Settings → Check the library** lists what may be wrong, such as a Steam match that is only
 probable or a game without a real cover, with what to do about each.
 
@@ -282,7 +297,8 @@ playtime back.
 `type` is `game`, `launcher` or `tool`. `groups` replaces the automatic groups, and an empty
 list means none. `own_groups` lists the groups you made that a game is in, and `favourite` is
 `true` for a favourite. The reserved key `groups` beside `extra_games` holds the groups themselves:
-their order, names and which are hidden. It is easier to change those on the page.
+their order, names, which are hidden and the `rules` of one that fills itself. `left_out` lists the
+groups a game was taken out of although it fits. It is easier to change all of this on the page.
 
 `"logo": false` shows a game's name as text, for a logo that is wrong.
 
@@ -371,13 +387,13 @@ install.py      icon + Start Menu shortcuts
 detect.py       works out where this machine keeps its games
 server.py       HTTP server, 127.0.0.1 only
 alone.py        keeps a second dashboard from running beside the first
-view.py         how the page looks: sizes, hints, sound (data/view.json)
+view.py         how the page looks: sizes, theme, hints, sound (data/view.json)
 scan.py         runs scanners, merges, dedupes, applies overrides
 scanners/       steam, epic, xbox, riot, folders, shortcuts, owned_steam, owned_epic
 exefind.py      the executable heuristic
 titles.py       decides whether two titles are the same game
 storeinfo.py    what Steam knows: app ID, title, cover address, tags
-groups.py       moods, which tags lead to them, and your own groups
+groups.py       moods, which tags lead to them, your own groups and their rules
 art.py          cover art resolution
 covers.py       the cover picker: what each place offers for a name
 pictures.py     originals for the page's pictures, and checks on the prepared ones

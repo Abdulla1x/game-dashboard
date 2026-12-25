@@ -29,7 +29,7 @@ every game, so the page stays calm with 60 games and with 300.
 | Tile with no picture yet | `#1d1d1d`, or the cover's average colour |
 | Side menus and the on-screen keyboard | `#1b1b1b` over a `#000a` shade |
 | Lines | `#8a8a8a` |
-| Main action (Play), typing cursor, ticks | `#ffd400`, with `#111` text on it |
+| Main action (Play), typing cursor, ticks | `#ffd400` or the theme's own, with `#111` text on it |
 | Favourite heart | `oklch(.5 .19 18)`, white heart |
 
 Buttons and rows are white at low strength over the background: `#ffffff14` rows, `#ffffff17`
@@ -42,6 +42,23 @@ radial-gradient(70% 90% at 14% -10%, #26304a, #0000),
 radial-gradient(60% 80% at 100% 0, #2b2140, #0000),
 #0b0c10
 ```
+
+**Themes.** A theme changes those three colours, how far the glows reach, and the accent. One theme goes
+for every screen this is shown on.
+
+| Theme | Left glow | Right glow | Behind | Accent |
+|---|---|---|---|---|
+| Midnight, the standard | `#26304a` | `#2b2140` | `#0b0c10` | `#ffd400` |
+| Forest | `#063822` | `#2a3407` | `#06160e` | `#a8e05f` |
+| Ember | `#571e0c` | `#551233` | `#1f0d09` | `#ff9f45` |
+| Ocean | `#03353f` | `#122a6d` | `#071420` | `#4fe0cf` |
+| Black, without glows and grain | | | `#000000` | `#ffd400` |
+
+- **A colour that means something stays**: groups, a game's own colour, the heart, the white outline, and the
+  blues of the charts. So does the dark page behind a game's art.
+- **Stronger means purer and wider, not lighter.** No glow is lighter than Midnight's, because the darker
+  chart blue needs 3:1 on it. In Forest, Ember and Ocean the glows reach 1.35 times as far.
+- All themes are dark. Whether a logo can be read was measured on dark.
 
 **Groups.** Each group has a hue and a strength (`--h`, `--k`), and every colour for it is made
 from those two.
@@ -293,6 +310,7 @@ within 200 ms is dropped.
 - **On the search screen**, Space types a space once there is a letter, and marks a favourite before that.
   Holding Backspace stops at the empty text. Only a new press goes back.
 - **While choosing games for a group**, Space and X or Square tick the game, and hearts are hidden.
+- **New group** asks how first: choose the games, combine groups, or fill it by rules.
 - **The board** opens on the group you were in, and its key closes it again.
 - **Key hints** follow whatever was used last. A controller that is not recognised gets a drawing of
   its four buttons with the right one marked. Settings can fix the hints to one kind, because
@@ -327,6 +345,16 @@ starts with it, then names containing it. Accents and punctuation are ignored.
   games. Home, groups, favourites and Pick for me are about games that can be played now.
 - A cover that is not installed is dimmed and says so.
 - **Install** asks once more on the same button and names the store that takes over.
+
+## Groups that fill themselves
+
+- **Its rules are a screen of rows**, changed with left and right like Settings, with the covers that fit below. They
+  change with every press, so nobody has to imagine the result.
+- **Every rule has a few fixed answers** and Any. A number to type would be slow on a controller.
+- **Without a rule the group is empty** and says so. It never shows everything by surprise.
+- **By hand always wins**, in both directions, and one row says how many games that is and can undo it. That and
+  "Stop filling by itself" ask once more.
+- The group's page says "fills itself" beside the count. On Home and the board it looks like any other group.
 
 ## Settings
 
@@ -408,7 +436,7 @@ Measured with 300 games, in real Chrome on Windows, on the slowest 5% of presses
 | One move | 8 ms |
 | Opening a game, All games, the board, a group, Stats or the summary, or going back | 16 ms |
 | Another period, or the next page of the summary | 16 ms |
-| A typed letter, a heart, a tick | 16 ms |
+| A typed letter, a heart, a tick, another rule, another theme | 16 ms |
 | Movement after a direction is released | None |
 
 What makes it possible, and has to stay:

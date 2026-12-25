@@ -19,6 +19,7 @@ VIEW_JSON = os.path.join(config.DATA_DIR, "view.json")
 SCREEN = {"view": ("auto", "desk", "couch"), "tiles": ("normal", "small", "large"),
           "text": ("normal", "large")}
 HINTS = ("auto", "xbox", "playstation", "plain")
+THEMES = ("midnight", "forest", "ember", "ocean", "black")   # the colours are in web/style.css
 MOST_SCREENS = 40
 
 _lock = threading.Lock()
@@ -46,6 +47,8 @@ def _check(name, value):
         good = isinstance(value, int) and not isinstance(value, bool) and 10 <= value <= 100
     elif name == "hints":
         good = value in HINTS
+    elif name == "theme":
+        good = value in THEMES
     elif name == "pickFrom":   # a group's name, or one of the page's own lists
         good = isinstance(value, str) and 0 < len(value) <= 60
     else:

@@ -19,7 +19,8 @@ LIMITS = {"move": 8, "move in All games": 8, "next group": 16, "open All games":
           "back from a game": 16, "start Pick for me": 16, "skip Pick for me": 16,
           "open the covers": 16, "move in the covers": 8,
           "open Free up space": 16, "move in Free up space": 8, "open Home": 16, "open Stats": 16,
-          "change the period": 16, "move in Stats": 8, "show all": 16, "open the year": 16, "turn a page": 16}
+          "change the period": 16, "move in Stats": 8, "show all": 16, "open the year": 16, "turn a page": 16,
+          "open the rules": 16, "change a rule": 16, "move in the rules": 8, "change the theme": 16}
 
 
 class SpeedTest(PageCase):
@@ -33,9 +34,22 @@ class SpeedTest(PageCase):
             self.assertEqual(got["held"], {"updates": 10, "missed": 0, "steps": True, "stayed": True})
         else:
             self.assertTrue(got["stayed"])
+        self.judge(got["ms"])
+
+    def judge(self, times):
         if not os.environ.get("CI"):
-            slow = {name: ms for name, ms in got["ms"].items() if ms > LIMITS[name]}
-            self.assertEqual(slow, {})
+            self.assertEqual({name: ms for name, ms in times.items() if ms > LIMITS[name]}, {})
+
+    def in_every_theme(self, screen, view):
+        got = self.check("themesSpeed", screen, sessions=True)
+        self.assertEqual(got["view"], view)
+        self.assertEqual(list(got["ms"]), ["midnight", "forest", "ember", "ocean", "black"])
+        print()
+        for theme, times in got["ms"].items():
+            print(f"{got['sizes']}, {theme}, slowest 5% in ms: {times}")
+        for theme, times in got["ms"].items():
+            with self.subTest(theme):
+                self.judge(times)
 
     def test_the_desk(self):
         self.measure(DESK, "desk")
@@ -54,6 +68,12 @@ class SpeedTest(PageCase):
 
     def test_the_couch_with_large_tiles_and_text(self):
         self.measure(COUCH_4K, "couch", "large", "large")
+
+    def test_every_theme_on_the_desk(self):
+        self.in_every_theme(DESK, "desk")
+
+    def test_every_theme_on_the_couch_on_a_4k_screen(self):
+        self.in_every_theme(COUCH_4K, "couch")
 
     def test_stats_on_the_desk(self):
         self.measure(DESK, "desk", check="statsSpeed")

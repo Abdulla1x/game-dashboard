@@ -16,6 +16,7 @@ import { folders, loadSettings, lookForFolders, settings } from "./settings-scre
 import { choose as chooseSize, clamp, fit, size } from "./sizes.js";
 import { play, volumeChanged } from "./sounds.js";
 import { askStats, rehearseStats } from "./stats.js";
+import { showTheme } from "./themes.js";
 
 export const stage = document.getElementById("stage");
 const views = document.getElementById("views");
@@ -268,6 +269,15 @@ export function changeScreen(change) {
   fitWindow(true);
 }
 
+/** One theme for every screen this is shown on. */
+export function changeTheme(name) {
+  choices.theme = name;
+  saveChoices();
+  showTheme();
+  play("open");
+  topView().layOut();
+}
+
 export function changeHints(name) {
   choices.hints = name;
   saveChoices();
@@ -382,6 +392,7 @@ function prepareHidden() {
 }
 
 export function start() {
+  showTheme();
   fit(stage);
   homeView.refresh();
   showStack();
