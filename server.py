@@ -1360,6 +1360,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if payload.get("type") not in (None, "") + scan.TYPES:
             return self._send(400, {"error": "type must be game, launcher or tool"})
+        checked = payload.get("checked") or []
+        if not isinstance(checked, list) or any(c not in scan.CHECKED for c in checked):
+            return self._send(400, {"error": f"checked must be some of: {', '.join(scan.CHECKED)}"})
         if payload.get("groups") is not None:
             try:
                 payload = dict(payload, groups=_v_groups(payload["groups"]))
@@ -1375,7 +1378,8 @@ class Handler(BaseHTTPRequestHandler):
 
         with editing_overrides() as overrides:
             rule = _rule(overrides, game_id)
-            for field in ("name", "exe", "steam_appid", "art", "hidden", "companions", "type"):
+            for field in ("name", "exe", "steam_appid", "art", "hidden", "companions", "type",
+                          "checked"):
                 if field in payload:
                     value = payload[field]
                     if value in (None, "", []):   # [] is how the companion picker says "none"

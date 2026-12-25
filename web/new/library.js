@@ -6,7 +6,10 @@
 export const library = {
   games: [], groups: [], version: 0, loaded: false,
   scanning: false, sizing: false, scanned: 0,   // what the server is doing, and its last scan
-  hidden: [],   // games that are here but taken out of the library, for the list in Settings
+  // `games` are the installed ones, and all that Home, groups and Pick for me know about.
+  absent: [],   // games that are owned but not installed
+  tools: [],    // launchers and tools
+  hidden: [],   // anything that was taken out of the library, for the list in Settings
   apps: [],     // everything that can start together with a game: { id, name, type, hidden }
 };
 
@@ -27,10 +30,15 @@ export function takeAnswer(next) {
   shownBefore = text;
 
   const sorted = shown.map(withSorting).sort((a, b) => sorter.compare(a.name, b.name));
-  library.games = sorted.filter((g) => !g.hidden);
+  const visible = sorted.filter((g) => !g.hidden);
+  library.games = visible.filter(isMine);
+  library.absent = visible.filter((g) => !g.here && g.type === "game");
+  library.tools = visible.filter((g) => g.type !== "game").sort((a, b) => b.here - a.here);
   library.hidden = sorted.filter((g) => g.hidden);
   Object.assign(library, { apps, scanning, sizing, scanned });
-  library.games.forEach((game, i) => { game.place = i; });
+  for (const list of [library.games, library.absent, library.tools]) {
+    list.forEach((game, i) => { game.place = i; });
+  }
   library.groups = answer.group_details || [];
   library.version += 1;
   remembered = new Map();
@@ -86,8 +94,29 @@ function visibleParts(game) {
     appid: game.steam_appid || 0,
     storeTitle: game.store_title || "",
     userAdded: Boolean(game.user_added),
+    type: game.type || "game",
+    here: game.installed !== false,
+    store: storeOf(game),
+    target: game.launch?.value || "",
+    args: game.launch?.args || [],
+    moods: game.moods || [],
+    // For Check the library.
+    match: game.match || "",
+    via: cover?.via || "",
+    missing: Boolean(game.missing),
+    checked: game.checked || [],
   };
 }
+
+/** What takes over when a game is installed. */
+function storeOf({ launch, source }) {
+  const [scheme] = (launch?.value || "").split(":");
+  return { steam: "Steam", "com.epicgames.launcher": "Epic Games", "ms-windows-store": "Microsoft Store",
+    msxbox: "Xbox" }[scheme] || (source === "xbox" ? "Xbox" : "its store");
+}
+
+/** Whether it is an installed game: only those have groups, a heart and a play status. */
+export const isMine = (game) => game.here && game.type === "game";
 
 // `look` is everything that can be seen of the game. A tile is updated when it changed.
 const sorter = new Intl.Collator("en", { numeric: true });
@@ -107,9 +136,10 @@ function once(key, work) {
 /** What is running comes before everything else. */
 const byRecent = (a, b) => (b.since > 0) - (a.since > 0) || b.last - a.last || a.place - b.place;
 
-/** A game by its id, also a hidden one. */
+/** A game, launcher or tool by its id, also a hidden one. */
 export const gameOf = (id) => once("by id", () => (
-  new Map([...library.games, ...library.hidden].map((g) => [g.id, g])))).get(id);
+  new Map([library.games, library.absent, library.tools, library.hidden].flat()
+    .map((g) => [g.id, g])))).get(id);
 
 /** Running now, the one started last first. */
 export const playingGames = () => once("playing", () => (
@@ -129,9 +159,16 @@ export const statusName = (status) => (
 /** Listed like a group too, for Pick for me. */
 export const UNPLAYED = "\tunplayed";
 
+/** What else All games can show. They are not groups, and nothing picks from them. */
+export const ABSENT = "\tabsent";
+export const TOOLS = "\ttools";
+const OTHERS = { [ABSENT]: "Not installed", [TOOLS]: "Launchers and tools" };
+export const otherLists = () => [ABSENT, TOOLS].filter((list) => gamesOf(list).length);
+
 /** The games of one group, most recent first. */
 export const gamesOf = (group) => once(`group ${group}`, () => {
   if (group === "all") return recentGames();
+  if (group in OTHERS) return [...(group === TOOLS ? library.tools : library.absent)].sort(byRecent);
   if (group === UNPLAYED) return recentGames().filter((g) => !g.last && !hours(g));
   if (statusOf(group)) return recentGames().filter((g) => g.status === statusOf(group));
   return recentGames().filter((g) => (
@@ -193,13 +230,35 @@ export const otherScenes = () => once("others", () => {
     .sort((a, b) => b.seconds - a.seconds);
 });
 
+// -- what to have a look at -------------------------------------------------
+
+/** Whether the moods it is in are not the ones worked out from Steam. */
+export function moodsChosen(game) {
+  const known = library.groups.filter((g) => g.mood);
+  return known.some(({ name, mood }) => game.moods.includes(mood) !== game.groups.includes(name));
+}
+
+/** What is not sure or not complete: [{ game, what, text }]. `what` is a name the server knows,
+    except "match", which is settled by saying which Steam game it is. */
+export const toCheck = () => once("check", () => (
+  [...library.games, ...library.tools.filter((g) => g.here)].flatMap((game) => {
+    const mine = isMine(game);
+    return [
+      ["match", mine && game.match === "likely" && game.appid, `Is this "${game.storeTitle}" on Steam?`],
+      ["missing", game.missing, "Its file is not there"],
+      ["cover", mine && ["icon", "none"].includes(game.via), "No real cover"],
+      ["group", mine && !game.groups.length, "In no group"],
+    ].filter(([what, isSo]) => isSo && !game.checked.includes(what))
+      .map(([what, , text]) => ({ game, what, text }));
+  })));
+
 // -- words ----------------------------------------------------------------
 
 export const groupName = (group) => (
-  { all: "All games", favourites: "Favourites" }[group]
+  { all: "All games", favourites: "Favourites", ...OTHERS }[group]
     || (statusOf(group) ? statusName(statusOf(group)) : group));
 
-export const countOf = (n) => `${n} ${n === 1 ? "game" : "games"}`;
+export const countOf = (n, what = "game") => `${n} ${what}${n === 1 ? "" : "s"}`;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

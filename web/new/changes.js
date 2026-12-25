@@ -86,6 +86,21 @@ export function putInGroup(ids, group, on) {
   return showAndSave(editGames(ids, change), "/api/games", { ids, [on ? "add" : "remove"]: [group] });
 }
 
+// -- games and apps somebody added -------------------------------------------
+
+/** Without an id it is a new one. Returns the server's answer, or null when it refused. */
+export async function saveApp(app) {
+  const said = await save("/api/apps", app);
+  if (said) await whenLost();
+  return said;
+}
+
+export async function removeApp(id) {
+  const said = await save("/api/apps/remove", { id });
+  if (said) await whenLost();
+  return Boolean(said);
+}
+
 // -- the library as a whole -------------------------------------------------
 
 /** Settings that decide what is found: folders, accounts and keys. The server scans after most

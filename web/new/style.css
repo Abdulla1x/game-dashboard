@@ -81,7 +81,7 @@ img { display: block; }
 
 .view { position: absolute; inset: 0 0 var(--bar); overflow: hidden; contain: strict; }
 .view.off { content-visibility: hidden; visibility: hidden; pointer-events: none; }
-.view-home, .view-all, .view-settings, .view-group, .view-board, .view-search, .view-add, .view-edit, .view-hidden, .view-folders { mask: linear-gradient(0deg, #0000, #000 30px); }
+.view-home, .view-all, .view-settings, .view-group, .view-board, .view-search, .view-add, .view-edit, .view-hidden, .view-folders, .view-check { mask: linear-gradient(0deg, #0000, #000 30px); }
 
 .world {
   position: absolute;
@@ -229,6 +229,22 @@ img { display: block; }
 .named.on > .caption b { font-weight: 700; }
 .no-caption > .caption { display: none; }
 
+/* A game that is not installed. The note is an attribute, so the tile stays few elements. */
+.cover[data-note] img { opacity: .45; }
+.cover[data-note]::after {
+  content: attr(data-note);
+  position: absolute;
+  inset: auto 0 0;
+  padding: 8px 2px;
+  border-radius: 0 0 var(--corner) var(--corner);
+  background: #000c;
+  color: #fff;
+  font-size: calc(20px * var(--read));
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+}
+
 /* The favourite heart. An empty one appears when the mouse points at a game. Its press area is
    a little larger than it looks. The drawings are masks, so that a tile stays few elements. */
 .heart {
@@ -255,6 +271,7 @@ img { display: block; }
 .favourite > .heart { background: oklch(.5 .19 18); }
 .favourite > .heart::before { mask-image: var(--filled); }
 .favourite > .heart, [data-input="mouse"] .on > .heart { display: grid; }
+.other > .heart, [data-input="mouse"] .other > .heart,
 .choosing > .heart, [data-input="mouse"] .choosing > .heart { display: none; }
 
 .chosen {
@@ -587,6 +604,8 @@ img { display: block; }
 }
 .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .cover-art { opacity: 0; }
+/* With only a cover, which is far too small for this much room. */
+.only-cover .wide-art { transform: scale(1.12); filter: blur(30px) brightness(.8); }
 .fade {
   position: absolute;
   inset: 0;

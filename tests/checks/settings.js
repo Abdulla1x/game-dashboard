@@ -170,6 +170,7 @@ export async function firstStart() {
   out.start = [heading(), words(), topView().selected.title];
   out.fits = untidy();
   press("ArrowRight");
+  press("ArrowRight");
   press("Enter");
   await until(() => library.scanning);
   await frames(2);

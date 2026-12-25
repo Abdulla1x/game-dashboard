@@ -159,9 +159,11 @@ def _due(record, kind, current):
             and time.time() - (record.get("t") or 0) > _RETRY)
 
 
-def wanted(game):
-    return bool(game.get("installed", True) and game.get("type", "game") == "game"
-                and not game.get("hidden"))
+def _kinds(game):
+    """A game that is not installed, a launcher and a tool are only ever shown as a cover."""
+    if game.get("installed", True) and game.get("type", "game") == "game":
+        return [k for k in KINDS if not (k == "logo" and game.get("no_logo"))]
+    return ["cover"]
 
 
 def state(game, cfg):
@@ -169,15 +171,13 @@ def state(game, cfg):
 
     Called for every game on every /api/games, so it reads memory only.
     """
-    # A hidden game keeps what it has, so its own page still looks right. Nothing is prepared.
-    if not wanted({**game, "hidden": False}):
-        return None
     with _lock:
         records = dict(_records().get(game["id"]) or {})
-    kinds = [k for k in KINDS if not (k == "logo" and game.get("no_logo"))]
-    out = {"todo": [k for k in kinds if wanted(game)
+    kinds = _kinds(game)
+    # A hidden game keeps what it has, so its own page still looks right. Nothing is prepared.
+    out = {"todo": [k for k in kinds if not game.get("hidden")
                     and _due(records.get(k) or {}, k, stamp(game, cfg, k))]}
-    for kind in kinds + ["wide"]:
+    for kind in kinds + (["wide"] if "scene" in kinds else []):
         record = records.get(kind) or {}
         if record.get("file"):
             out[kind] = {"v": record["v"], "via": record["via"], **(record.get("facts") or {})}

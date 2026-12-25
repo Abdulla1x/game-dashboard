@@ -2,7 +2,7 @@
 // the first letters of the words ("rdr"), then any word that starts with it, then names
 // containing it. Within each, the most recent game comes first.
 
-import { library, recentGames } from "./library.js";
+import { ABSENT, TOOLS, gamesOf, library, recentGames } from "./library.js";
 
 /** Only letters and digits, without accents: what two texts are compared by. */
 export const plain = (text) =>
@@ -33,9 +33,12 @@ function rank({ full, words, initials }, text) {
 export function findGames(typed) {
   const text = plain(typed);
   if (!text) return typed.trim() ? [] : recentGames();
-  const found = [[], [], [], [], []];
-  for (const game of recentGames()) found[rank(partsOf(game.name), text)].push(game);
-  return found.slice(0, 4).flat();
+  // Installed games first, whatever the others are called.
+  return ["all", ABSENT, TOOLS].flatMap((list) => {
+    const found = [[], [], [], [], []];
+    for (const game of gamesOf(list)) found[rank(partsOf(game.name), text)].push(game);
+    return found.slice(0, 4).flat();
+  });
 }
 
 /** Groups whose name has the text in it, hidden ones too. One letter is too little to go on. */

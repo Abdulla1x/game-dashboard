@@ -8,10 +8,11 @@ import { message } from "./bar.js";
 import { saveSettings, startWork, watchChanges } from "./changes.js";
 import { choices } from "./choices.js";
 import { buttons, openEditGroups } from "./group-screens.js";
-import { dayOf, library, shownGroups } from "./library.js";
+import { countOf, dayOf, library, shownGroups, toCheck } from "./library.js";
+import { openAddApp } from "./library-screens.js";
 import { openMenu } from "./menus.js";
 import {
-  back, changeHints, changeScreen, changeSound, isOpen, openFolders, openHidden, settingsChanged,
+  back, changeHints, changeScreen, changeSound, isOpen, openCheck, openFolders, openHidden, settingsChanged,
   toggleFullScreen, topView,
 } from "./navigate.js";
 import { title } from "./screens.js";
@@ -99,7 +100,10 @@ function libraryRows() {
   const { scanning, sizing } = library;
   const unmeasured = library.games.filter((game) => game.hasFolder && !game.bytes).length;
   const folderCount = server && foldersOf(server.config).length;
+  const unsure = new Set(toCheck().map(({ game }) => game.id)).size;
   return [
+    ["add", "Add a game or app", { value: "Choose", press: () => openAddApp() }],
+    ["check", "Check the library", { value: unsure ? countOf(unsure) : "All fine", press: openCheck }],
     ["groups", "Edit groups", {
       value: `${shownGroups().length} shown`, press: () => openEditGroups(),
     }],

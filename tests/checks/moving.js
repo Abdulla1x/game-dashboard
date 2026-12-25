@@ -7,7 +7,8 @@ import { back, changeScreen, goHome, openAll, topView } from "/new/navigate.js";
 import { letters, listed } from "/new/screens.js";
 import { screenWidth, size } from "/new/sizes.js";
 import {
-  DUALSENSE, SCREENS, change, frames, keyDown, keyUp, plugIn, press, push, set, shelves, unplug, until, wait,
+  DUALSENSE, OTHER_SCREENS, SCREENS, change, frames, keyDown, keyUp, plugIn, press, push, set,
+  shelves, unplug, until, wait,
 } from "./tools.js";
 
 const DIRECTIONS = ["left", "right", "up", "down"];
@@ -52,7 +53,7 @@ export function untidy() {
       found.push(`cut off: ${face.textContent.trim().slice(0, 30)}`);
     }
   }
-  for (const name of document.querySelectorAll(".view-settings .row b")) {
+  for (const name of document.querySelectorAll(".view-settings .row b, .view-check .row u")) {
     if (name.checkVisibility({ visibilityProperty: true }) && name.scrollWidth > name.clientWidth + 1) {
       found.push(`cut short: ${name.textContent}`);
     }
@@ -91,7 +92,8 @@ export function untidy() {
 
 export async function screens() {
   const out = { view: size.layout.name, tiles: {}, problems: [] };
-  for (const [name, open] of Object.entries(SCREENS)) {
+  const list = { ...SCREENS, ...(library.absent.length ? OTHER_SCREENS : {}) };
+  for (const [name, open] of Object.entries(list)) {
     await open();
     await frames(3);
     const { tiles } = topView();

@@ -2,8 +2,9 @@
 
 import { ask } from "./ask.js";
 import { message } from "./bar.js";
-import { changeGame } from "./changes.js";
-import { gameOf, library, megabytes } from "./library.js";
+import { changeGame, removeApp } from "./changes.js";
+import { gameOf, isMine, library, megabytes, moodsChosen } from "./library.js";
+import { openAddApp } from "./library-screens.js";
 import { openMenu } from "./menus.js";
 import { back } from "./navigate.js";
 import { plain } from "./search.js";
@@ -17,12 +18,15 @@ const LONGEST_PATH = 400;
 const fileOf = (path) => path.split(/[\\/]/).at(-1);
 
 export function openActions(id) {
-  openMenu(() => gameOf(id)?.name || "", () => {
+  let view = null;
+  view = openMenu(() => gameOf(id)?.name || "", () => {
     const game = gameOf(id);
     if (!game) return [];
     const { companions: mates, hidden } = game;
+    const mine = isMine(game);
     return [
-      { key: "with", title: "Launch with", press: () => openWith(id),
+      game.userAdded && { key: "edit", title: "Edit", press: () => openAddApp(game) },
+      mine && { key: "with", title: "Launch with", press: () => openWith(id),
         value: mates.length ? `${mates.length} ${mates.length === 1 ? "app" : "apps"}` : "Nothing else" },
       game.hasFolder && { key: "program", title: "Choose the program",
         value: game.programChosen ? fileOf(game.program) : "Automatic", press: () => openPrograms(game) },
@@ -30,12 +34,49 @@ export function openActions(id) {
       !game.userAdded && { key: "rename", title: "Rename", press: () => rename(game) },
       { key: "cover", title: "Own cover", value: game.ownCover ? fileOf(game.ownCover) : "None",
         press: () => chooseCover(game) },
-      { key: "steam", title: "Steam match", value: game.storeTitle || "None", press: () => matchSteam(game) },
+      mine && { key: "steam", title: "Steam match", value: game.storeTitle || "None", press: () => matchSteam(game) },
       game.hasFolder && { key: "folder", title: "Open folder", press: () => openFolder(game) },
+      { key: "kind", title: "Kind", value: KIND_NAMES[game.type], press: () => openKind(id) },
+      mine && moodsChosen(game) && { key: "moods", title: "Use the automatic groups",
+        press: () => automaticGroups(game) },
       { key: "hide", title: hidden ? "Show in the library" : "Hide from the library",
         press: () => hide(game) },
+      game.userAdded && { key: "remove", title: view?.sure ? "Sure? Remove it" : "Remove",
+        press: () => remove(view, game) },
     ].filter(Boolean);
   });
+}
+
+const KIND_NAMES = { game: "Game", launcher: "Launcher", tool: "Tool" };
+
+function openKind(id) {
+  openMenu("Kind", () => Object.entries(KIND_NAMES).map(([type, title]) => ({
+    key: type, title, ticked: gameOf(id)?.type === type,
+    press: async () => {
+      back();
+      if (gameOf(id)?.type === type || !await changeGame(id, { type })) return;
+      play("add");
+      message(type === "game" ? "Now one of your games" : "Now under Launchers and tools, in All games");
+    },
+  })));
+}
+
+async function automaticGroups({ id }) {
+  if (!await changeGame(id, { groups: null })) return;
+  play("remove");
+  message("The groups are automatic again. Your own groups stay.");
+}
+
+/** Only takes it out of the list. Nothing on the disk is touched. */
+async function remove(view, { id, name }) {
+  if (!view.sure) {
+    view.sure = true;
+    view.layOut();
+    return;
+  }
+  if (!await removeApp(id)) return;
+  play("remove");
+  message(`${name} removed from the library. Its files are still there.`);
 }
 
 function hide({ id, hidden }) {
@@ -50,8 +91,6 @@ async function openFolder({ id }) {
 }
 
 // -- launch with ------------------------------------------------------------
-
-const KINDS = { launcher: "Launcher", tool: "Tool" };
 
 /** Apps that start together with the game. They stay in place while they are ticked. */
 function openWith(id) {
@@ -71,7 +110,7 @@ function openWith(id) {
       const ticked = mates.includes(app.id);
       return {
         key: app.id, title: app.name, ticked,
-        value: app.note || KINDS[app.type] || (app.hidden ? "Hidden" : ""),
+        value: app.note || (app.type !== "game" && KIND_NAMES[app.type]) || (app.hidden ? "Hidden" : ""),
         press: () => {
           if (!ticked && mates.length >= MOST_WITH) {
             message(`At most ${MOST_WITH} apps can start with a game.`);

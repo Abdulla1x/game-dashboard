@@ -5,7 +5,7 @@
 import { CHECK, NEXT, PREVIOUS, groupIcon } from "./icons.js";
 import { element } from "./html.js";
 import {
-  groupColour, groupScenes, hours, lastPlayed, otherScenes, playedLine,
+  groupColour, groupScenes, hours, isMine, lastPlayed, otherScenes, playedLine,
 } from "./library.js";
 import { size } from "./sizes.js";
 
@@ -125,6 +125,9 @@ const UPDATE = {
     el.classList.toggle("named", Boolean(named));
     el.classList.toggle("no-caption", Boolean(noCaption));
     el.classList.toggle("favourite", game.favourite);
+    el.classList.toggle("other", !isMine(game));
+    if (game.here) delete el.dataset.note;
+    else el.dataset.note = "Not installed";
     if (ticked !== undefined) {   // choosing games for a group
       if (!face.children[1]) face.append(element('<i class="chosen"></i>'));
       setDrawing(face.children[1], ticked ? CHECK : "");
@@ -135,7 +138,7 @@ const UPDATE = {
     setText(caption.children[1], named ? detail : playedLine(game));
     el.classList.toggle("detailed", Boolean(detail));
     const state = ticked === undefined ? favouriteToo(game) : ticked ? ", chosen" : ", not chosen";
-    setLabel(el, `${game.name}, ${detail || playedLine(game)}${state}`);
+    setLabel(el, `${game.name}, ${game.here ? "" : "not installed, "}${detail || playedLine(game)}${state}`);
   },
 
   continue(el, { game }) {

@@ -38,7 +38,7 @@ class MovingTest(PageCase):
         self.while_playing(COUCH, "couch")
 
     def every_size(self, screen, view, per_row, check="everySize"):
-        got = self.check(check, screen, 40)
+        got = self.check(check, screen, 40, others=True)
         self.assertEqual(got, {"view": view, "problems": [], "perRow": per_row})
 
     def test_every_tile_and_text_size_on_the_desk(self):

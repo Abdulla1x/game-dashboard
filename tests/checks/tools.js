@@ -5,10 +5,11 @@ import { choices } from "/new/choices.js";
 import { openActions } from "/new/game-actions.js";
 import { openGroupsOf, openStatus } from "/new/game-page.js";
 import { openAddGames, openEditGroups } from "/new/group-screens.js";
-import { gameOf, library } from "/new/library.js";
+import { ABSENT, TOOLS, gameOf, library } from "/new/library.js";
+import { openAddApp } from "/new/library-screens.js";
 import { update } from "/new/main.js";
 import {
-  goHome, openAll, openBoard, openFolders, openGame, openGroup, openSettings, topView,
+  goHome, openAll, openBoard, openCheck, openFolders, openGame, openGroup, openSettings, topView,
 } from "/new/navigate.js";
 import { openPick } from "/new/pick.js";
 import { showFilter } from "/new/screens.js";
@@ -53,7 +54,8 @@ export async function until(condition) {
 export async function saved() {
   await saved.quiet();
   const now = await (await fetch("/api/games")).json();
-  const ours = new Map([...library.games, ...library.hidden].map((g) => [g.id, g]));
+  const ours = new Map([library.games, library.absent, library.tools, library.hidden].flat()
+    .map((g) => [g.id, g]));
   return JSON.stringify(now.group_details) === JSON.stringify(library.groups)
     && now.games.length === ours.size && now.games.every((game) => (
       game.favourite === ours.get(game.id).favourite
@@ -68,7 +70,12 @@ export const DUALSENSE = "DualSense Wireless Controller (STANDARD GAMEPAD Vendor
 
 export const shelves = () => topView().bands.filter((band) => band.group);
 
-const gamePage = (i) => { goHome(); openGame(gameOf(`folder:T--${i}`)); };
+const gamePage = (i, then = () => {}) => {
+  const id = typeof i === "number" ? `folder:T--${i}` : i;
+  goHome();
+  openGame(gameOf(id));
+  then(id);
+};
 const under = (i, open) => { gamePage(i); open(`folder:T--${i}`); };
 const more = (key) => {
   under(5, openActions);
@@ -79,6 +86,14 @@ const more = (key) => {
 const gamePicked = "folder:T--8";
 
 /** Every screen there is, each opened from Home. */
+/** All games with only one of its lists. */
+export function showOnly(group) {
+  topView().goTo("filter:show");
+  press("Enter");
+  topView().goTo(`menu:${group}`);
+  press("Enter");
+}
+
 export const SCREENS = {
   home: () => goHome(),
   all: () => openAll(),
@@ -105,6 +120,8 @@ export const SCREENS = {
     topView().goTo("setting:steamgriddb_key");
     press("Enter");
   },
+  "add a game": () => { goHome(); openAddApp(); },
+  "path of a new game": () => { topView().goTo("menu:target"); press("Enter"); },
   "a game with a logo": () => gamePage(5),
   "a game with a name": () => gamePage(8),
   "play status": () => under(5, openStatus),
@@ -173,3 +190,18 @@ export async function push(pad, button) {
   set(pad, button, 0);
   await frames(3);
 }
+
+/** Screens that need more than installed games. */
+export const OTHER_SCREENS = {
+  "not installed": () => { openAll(); showOnly(ABSENT); },
+  "launchers and tools": () => { openAll(); showOnly(TOOLS); },
+  "search for both": () => { goHome(); openSearch("abs"); },
+  "a game that is not installed": () => gamePage("owned:S--503"),
+  "install it": () => { topView().goTo("game:play"); press("Enter"); },
+  "more about it": () => gamePage("owned:S--501", openActions),
+  "a launcher": () => gamePage("folder:A--600"),
+  "more about a launcher": () => gamePage("folder:A--602", openActions),
+  kind: () => { topView().goTo("menu:kind"); press("Enter"); },
+  "check the library": () => { goHome(); openCheck(); },
+  "settings with something to look at": () => { goHome(); openSettings(); },
+};

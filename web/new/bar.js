@@ -4,7 +4,7 @@
 import { choices } from "./choices.js";
 import { element } from "./html.js";
 import { FOUR_BUTTONS, PLAYSTATION } from "./icons.js";
-import { library, playingFor, playingGames } from "./library.js";
+import { ABSENT, TOOLS, gameOf, isMine, library, playingFor, playingGames } from "./library.js";
 import { showsGame, topView } from "./navigate.js";
 import { letters } from "./screens.js";
 import { chosen, size } from "./sizes.js";
@@ -63,6 +63,7 @@ const HINTS = {
   settings: [["ok", "Change"], BACK],
   hidden: [["ok", "Open"], BACK, GROUPS],
   folders: [["ok", "Choose"], BACK],
+  check: [["ok", "Choose"], BACK],
   game: [["ok", "Choose"], BACK, FAVOURITE, SEARCH, GROUPS],
   start: [["ok", "Choose"], BACK],
   pick: [["ok", "Choose"], BACK, ["pick", "Pick again"], FAVOURITE, GROUPS],
@@ -72,6 +73,10 @@ const HINTS = {
 function hintsFor(view, kind) {
   let list = HINTS[view.name].filter(([action]) => action !== "jump" || (view.sort || "name") === "name");
   if (view.name === "menu" && view.typing) list = [...list, SEARCH];
+  const shown = gameOf(view.gameId);
+  if (shown ? !isMine(shown) : view.group === ABSENT || view.group === TOOLS) {
+    list = list.filter((hint) => hint !== FAVOURITE);
+  }
   if (view.name === "home" && !library.games.length) list = [["ok", "Choose"], GROUPS];
   // The last ones make room for the name of a running game, and for large text.
   const running = playingGames().length > 0;

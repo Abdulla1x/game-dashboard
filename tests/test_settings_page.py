@@ -50,7 +50,7 @@ class SettingsPageTest(PageCase):
     def test_the_first_start(self):
         self.assertEqual(self.check("firstStart", count=0), {
             "start": ["No games yet", "Steam, Epic, Xbox an", "Choose game folders"], "fits": [],
-            "looking": ["Looking for games", 0], "stillNone": ["No games yet", 2],
+            "looking": ["Looking for games", 0], "stillNone": ["No games yet", 3],
             "opens": "folders", "arrived": "Found by scanning"})
 
 

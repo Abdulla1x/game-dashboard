@@ -58,10 +58,42 @@ def library(count):
     return games
 
 
+def with_others(games):
+    """The same library, with what is not an installed game, and with things to look at."""
+    absent = [{
+        "id": f"owned:S--{500 + i}", "name": name, "source": "steam", "type": "game",
+        "installed": False, "install_dir": None, "launch": {"kind": "url", "value": f"{link}{i}"},
+        "moods": [], "groups": [], "favourite": False, "size_bytes": 0, "steam_appid": 900 + i,
+        "found_name": name, "found_appid": 900 + i, "playtime_minutes": 90 if i == 1 else 0,
+    } for i, (name, link) in enumerate((
+        ("Absent Harbour", "steam://install/"), ("Raven Absent", "steam://install/"),
+        ("Zero Absent", "com.epicgames.launcher://apps/"),
+        ("The Long Absent Chronicle: Definitive Edition", "steam://install/")))]
+    tools = [{
+        "id": f"folder:A--{600 + i}", "name": name, "source": "folder", "type": kind,
+        "installed": here, "install_dir": f"A:\\{i}" if here else None, "moods": [], "groups": [],
+        "launch": {"kind": "exe", "value": f"A:\\{i}\\App.exe"} if here
+        else {"kind": "url", "value": "steam://install/77"},
+        "favourite": False, "size_bytes": 0, "found_name": name, "found_appid": None,
+    } for i, (name, kind, here) in enumerate((
+        ("Steam", "launcher", True), ("Absent Benchmark Tool", "tool", False),
+        ("Resource Archiver", "tool", True)))]
+    games[4].update(match="likely", steam_appid=12345, store_title="Another Arena")
+    games[10]["via"] = "icon"
+    games[12].update(moods=[], groups=[])
+    return games + absent + tools
+
+
+def number(game_id):
+    """Made-up games have a number at the end. One that a check adds counts as number 3."""
+    end = game_id.rsplit("-", 1)[-1]
+    return int(end) if end.isdigit() else 3
+
+
 def start(game):
     """Instead of starting anything: what happens depends on the last digit of the id."""
     started.append(game["name"])
-    kind = int(game["id"].rsplit("-", 1)[1]) % 10
+    kind = number(game["id"]) % 10
     if kind == 7:
         time.sleep(1.8)
         raise server.launcher.LaunchError("needs administrator permission, and the Windows prompt "
@@ -77,13 +109,15 @@ PROGRAMS = [{"path": f"T:\\{folder}{name}", "name": name, "depth": 0, "size": 90
 
 
 def picture_state(game, cfg):
-    i = int(game["id"].rsplit("-", 1)[1])
+    i = number(game["id"])
     state = {
         "todo": [],
-        "cover": {"v": f"c{i}", "via": "steam", "red": 40 + i % 90, "green": 60, "blue": 90,
+        "cover": {"v": f"c{i}", "via": game.get("via", "steam"), "red": 40 + i % 90, "green": 60, "blue": 90,
                   "hue": i * 31 % 360, "strength": 0.05},
         "scene": {"v": f"s{i}", "via": "steam", "focus": 60, "tile": i % 5 != 0, "dull": False},
     }
+    if game["type"] != "game" or not game["installed"]:
+        return {"todo": [], "cover": state["cover"]}
     if i % 6:
         state["wide"] = {"v": f"w{i}", "via": "steam"}
     if i % 4:
@@ -98,7 +132,7 @@ FOUND = [   # what looking for folders finds
 scans = []        # the folders each scan was asked to look in
 
 
-def fake_scan(count):
+def fake_scan(count, others):
     """A scan that takes a moment. A folder that ends in "New" holds one more game."""
     def run():
         folders = server.config.load()["scan_roots"]
@@ -107,6 +141,9 @@ def fake_scan(count):
         games = library(count)
         if any(folder.endswith("New") for folder in folders):
             games.append({**library(1)[0], "id": "folder:T--9000", "name": "Found by scanning"})
+        if others:
+            games = [g for g in with_others(games)
+                     if g["installed"] or server.config.load()["include_owned"]]
         overrides = server.config.read_json(server.config.OVERRIDES_JSON, {})
         return {"schema": server.scan.SCHEMA, "generated": int(time.time()),
                 "games": server.scan.apply_overrides(games, overrides)}
@@ -133,6 +170,7 @@ def made_up_picture(kind, i):
 
 class Handler(server.Handler):
     done = result = None
+    file = ""   # for a check that adds a program
     screen_width = 0
 
     def do_GET(self):
@@ -144,6 +182,7 @@ class Handler(server.Handler):
             html = html.replace("<head>", f"""<head><script>
                 Object.defineProperty(screen, "width",
                   {{ configurable: true, get: () => {self.screen_width} }});</script>""")
+            html = html.replace("<html", f'<html data-file="{self.file}"', 1)
             html = html.replace("</body>",
                                 '<script type="module" src="/checks/run.js"></script></body>')
             return self._send(200, html, "text/html; charset=utf-8")
@@ -160,27 +199,29 @@ class Handler(server.Handler):
         self.done.set()
 
     def _picture(self, game_id, kind, version):
-        picture = made_up_picture(kind, int(game_id.rsplit("-", 1)[1]))
+        picture = made_up_picture(kind, number(game_id))
         return self._send(200, picture, "image/png", {"Cache-Control": "max-age=3600"})
 
 
-def serve(count, port=0, view=None):
+def serve(count, port=0, view=None, others=False):
     """(server, undo) with a made-up library. Nothing on this PC is read or changed: everything
-    that is saved goes to a temporary folder. `view` is what was chosen in Settings before."""
+    that is saved goes to a temporary folder. `view` is what was chosen in Settings before.
+    `others` adds games that are not installed, launchers and tools."""
     folder = tempfile.mkdtemp()
     if view:
         server.config.write_json(os.path.join(folder, "view.json"), view)
+    games = with_others(library(count)) if others else library(count)
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     httpd.handle_error = lambda *_: None   # the browser closing is not worth a page of errors
     patches = [
         mock.patch.dict(server.STATE, {
-            "library": {"games": library(count), "generated": 1}, "port": httpd.server_address[1],
+            "library": {"games": games, "generated": 1}, "port": httpd.server_address[1],
             "cfg": dict(server.config.DEFAULTS), "tracker": None, "groups": groups.settle(None),
             "scanning": False, "sizing": False, "detected": None}),
         mock.patch.object(server.config, "DATA_DIR", folder),
         mock.patch.object(server.config, "CONFIG_JSON", os.path.join(folder, "config.json")),
         mock.patch.object(server.view, "VIEW_JSON", os.path.join(folder, "view.json")),
-        mock.patch.object(server.scan, "run", fake_scan(count)),
+        mock.patch.object(server.scan, "run", fake_scan(count, others)),
         mock.patch.object(server.detect, "run", lambda cfg: {"candidates": FOUND}),
         mock.patch.object(server, "_dir_size", lambda path: 5 * 2 ** 30),
         mock.patch.object(server.art, "forget", lambda game_id: None),
@@ -215,12 +256,13 @@ def serve(count, port=0, view=None):
 
 @unittest.skipUnless(BROWSER, "no Chrome or Edge here")
 class PageCase(unittest.TestCase):
-    def check(self, name, screen=DESK, count=300, timeout=90, flags=(), view=None):
+    def check(self, name, screen=DESK, count=300, timeout=90, flags=(), view=None,
+              others=False):
         """Run one check in the page and return what it sent back."""
         for made in (("cover", "scene", "wide", "logo") if not _pictures else ()):
             for i in range(8):
                 made_up_picture(made, i)
-        httpd, undo = serve(count, view=view)
+        httpd, undo = serve(count, view=view, others=others)
         self.addCleanup(undo)
         Handler.done, Handler.result = threading.Event(), None
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -251,6 +293,6 @@ class PageCase(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    httpd, _ = serve(300, 8799)
+    httpd, _ = serve(300, 8799, others=True)
     print("http://127.0.0.1:8799/new")
     httpd.serve_forever()

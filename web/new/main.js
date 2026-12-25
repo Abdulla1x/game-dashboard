@@ -33,7 +33,10 @@ onLost(() => update());
 onNotSaved((problem) => message(`${problem.replace(/\.$/, "")}, so that was not saved.`));
 
 function prepare(games) {
-  const due = games.filter((g) => g.pictures?.todo?.length).map((game) => {
+  // Installed games first: the others are on no screen that opens by itself.
+  const isOther = (g) => g.installed === false || g.type !== "game";
+  const inOrder = [...games].sort((a, b) => isOther(a) - isOther(b));
+  const due = inOrder.filter((g) => g.pictures?.todo?.length).map((game) => {
     const todo = game.pictures.todo.filter((kind) => !asked.has(jobKey(game.id, kind)));
     todo.forEach((kind) => asked.add(jobKey(game.id, kind)));
     return { ...game, pictures: { ...game.pictures, todo } };

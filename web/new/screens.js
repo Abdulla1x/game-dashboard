@@ -1,11 +1,12 @@
 // What is on each screen: which bands, which tiles, and what pressing one does.
 
 import { escaped } from "./html.js";
-import { NEXT, PREVIOUS, STATUS_ICONS, groupIcon } from "./icons.js";
+import { DOWNLOAD, NEXT, PREVIOUS, STATUS_ICONS, WINDOW, groupIcon } from "./icons.js";
 import {
-  countOf, filterGroups, gamesOf, groupColour, groupName, hours, library, recentGames,
-  shelfGroups, sizeOf, sourceName, statusOf,
+  ABSENT, TOOLS, countOf, filterGroups, gamesOf, groupColour, groupName, hours, library, otherLists,
+  recentGames, shelfGroups, sizeOf, sourceName, statusOf,
 } from "./library.js";
+import { openAddApp } from "./library-screens.js";
 import { startWork } from "./changes.js";
 import { openMenu } from "./menus.js";
 import { openPick, pickFrom } from "./pick.js";
@@ -124,6 +125,7 @@ function welcome(view) {
   const band = view.band(top + 130, layout.row, { key: "welcome", toTop: true });
   [
     ["folders", "Choose game folders", openFolders, true],
+    ["add", "Add one yourself", () => openAddApp()],
     ["again", "Look again", () => { play("open"); startWork("rescan"); }],
   ].forEach(([key, name, press, main], i) => {
     view.add(band, `welcome:${key}`, "command", margin + i * (layout.start + 20), layout.start,
@@ -169,7 +171,7 @@ const SORTS = [
   { key: "hours", title: "Most played", by: (a, b) => b.seconds - a.seconds || a.place - b.place,
     says: (game) => hours(game) || "Not played yet" },
   { key: "size", title: "Largest", by: (a, b) => b.bytes - a.bytes || a.place - b.place,
-    says: (game) => sizeOf(game) || "Not measured" },
+    says: (game) => (game.here ? sizeOf(game) || "Not measured" : "") },
 ];
 const sortOf = (view) => SORTS.find(({ key }) => key === view.sort);
 
@@ -182,9 +184,9 @@ export function listed(view) {
 
 export function all(view) {
   const { layout, margin } = size;
-  if (view.group && !filterGroups().includes(view.group)) view.group = null;
+  if (view.group && ![...filterGroups(), ...otherLists()].includes(view.group)) view.group = null;
   const games = listed(view);
-  title(view, "All games", countOf(games.length));
+  title(view, "All games", countOf(games.length, view.group === TOOLS ? "app" : "game"));
   const top = layout.top + layout.title;
   const band = view.band(top, layout.filter, { key: "filters", roomAbove: 200, after: 40 });
   const [show, sort] = layout.filters;
@@ -211,13 +213,17 @@ export function letters(view) {
   return first;
 }
 
-/** What All games shows: everything, one group, or the games with one play status. */
+const LIST_ICONS = { [ABSENT]: DOWNLOAD, [TOOLS]: WINDOW };
+
+/** What All games shows: everything, one group, the games with one play status, or what is not an
+    installed game. */
 export function showFilter(about) {
   openMenu("Show", () => {
     const current = about.group || "all";
-    return ["all", ...filterGroups()].map((group) => ({
+    return ["all", ...filterGroups(), ...otherLists()].map((group) => ({
       key: group, title: group === "all" ? "All groups" : groupName(group), ticked: group === current,
-      ...(statusOf(group) ? { icon: STATUS_ICONS[statusOf(group)] } : { group }),
+      ...(statusOf(group) || LIST_ICONS[group]
+        ? { icon: LIST_ICONS[group] || STATUS_ICONS[statusOf(group)] } : { group }),
       press: () => {
         about.group = group === "all" ? null : group;
         about.restart();

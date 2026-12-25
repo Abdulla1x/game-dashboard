@@ -7,7 +7,8 @@ import { choices, saveChoices } from "./choices.js";
 import { View } from "./engine.js";
 import { makeGamePage } from "./game-page.js";
 import { board, groupPage } from "./group-screens.js";
-import { detailsOf, gameOf, library, shownGroups } from "./library.js";
+import { detailsOf, gameOf, isMine, library, shownGroups } from "./library.js";
+import { checkLibrary } from "./library-screens.js";
 import { closeBack, isLeaving, openFrom } from "./motion.js";
 import { dealAhead } from "./pick.js";
 import { all, hiddenGames, home, letters } from "./screens.js";
@@ -188,6 +189,10 @@ export function openHidden() {
   else message("No games are hidden.");
 }
 
+export function openCheck() {
+  open(new View("check", checkLibrary));
+}
+
 /** Next or previous group on Home and on a group's page, letter in All games. */
 export function jump(step) {
   const view = topView();
@@ -229,6 +234,11 @@ export function choose() {
 export function toggleFavourite() {
   const game = gameOf(topView().gameId) || topView().selected?.game;
   if (!game) return;
+  if (!isMine(game)) {
+    message(game.type === "game" ? "Install it first. Favourites are for games you have here."
+      : "Favourites are for games.");
+    return;
+  }
   play(game.favourite ? "remove" : "add");
   setFavourite([game.id], !game.favourite);
   message(game.favourite ? "Removed from favourites" : "Added to favourites");

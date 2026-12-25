@@ -381,5 +381,40 @@ class RoutesTest(ServerCase):
                 self.assertEqual(fh.read(), broken)
 
 
+class CheckedTest(ServerCase):
+    """"Leave it" in Check the library."""
+
+    ID = "folder:T--Games--Alpha"
+
+    def test_it_survives_a_scan_and_can_be_taken_back(self):
+        status, _ = self.ask("/api/override", {"id": self.ID, "checked": ["cover", "group"]})
+        self.assertEqual((status, server.find_game(self.ID)["checked"]), (200, ["cover", "group"]))
+        server.load_library(True)
+        self.assertEqual(server.find_game(self.ID)["checked"], ["cover", "group"])
+        self.ask("/api/override", {"id": self.ID, "checked": []})
+        self.assertNotIn("checked", server.find_game(self.ID))
+        self.assertNotIn(self.ID, config.read_json(config.OVERRIDES_JSON, {}))
+
+    def test_anything_else_is_refused(self):
+        for bad in ("cover", ["match"], [1], [["cover"]], {"cover": True}):
+            status, _ = self.ask("/api/override", {"id": self.ID, "checked": bad})
+            self.assertEqual(status, 400, bad)
+
+    def test_a_moved_folder_takes_it_along(self):
+        old = "folder:Q--Games--Alpha"
+        rules = {old: {"checked": ["group"]}}
+        games = folders.scan({"scan_roots": ["T:\\Games"]})
+        scan.carry_moved(games, rules, {})
+        self.assertEqual(rules[self.ID]["checked"], ["group"])
+
+    def test_a_mistake_by_hand_does_no_harm(self):
+        for by_hand in ("cover", ["cover", 5, None]):
+            rules = {self.ID: {"checked": by_hand}}
+            game = next(g for g in scan.apply_overrides(folders.scan({"scan_roots": ["T:\\Games"]}), rules)
+                        if g["id"] == self.ID)
+            self.assertIn(game.get("checked"), (None, ["cover"]))
+
+
+
 if __name__ == "__main__":
     unittest.main()
