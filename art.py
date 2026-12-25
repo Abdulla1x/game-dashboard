@@ -9,7 +9,7 @@ servers, by the appid the scan settled on -> SteamGridDB (needs a key) -> a lett
 Steam header -> a card generated from the executable's own icon -> generated placeholder.
 Each hit is cached under data/art/, and `art_sources.json` records what it was made from.
 
-Results carry a `kind` so the UI can style them differently. Everything except
+Results carry a `kind`, which says whether it is a real cover. Everything except
 `placeholder` fills the tile edge to edge: a `cover` is real 2:3 art, while a `card` is
 drawn here from the exe's 256px icon on a colour sampled from that icon. Bare `icon` is
 only reached when the icon exists but could not be decoded to build a card from.
@@ -520,41 +520,21 @@ def forget(game_id):
 # -- public --------------------------------------------------------------
 
 
-def cache_state(game, cfg):
-    """(kind, version) for art already on disk, without resolving anything.
+def version(game, cfg):
+    """What goes into the address of a game's art, without resolving anything.
 
-    Called for every game on every /api/games, so it must never touch the network.
-    `kind` is None when nothing is cached yet and the client should wait and see what
-    /api/art actually returns.
-
-    `version` goes into the image address, so the browser asks again exactly when the
-    answer may differ: the file changed, or there is a new source to try. It starts with
-    "0-" when nothing is saved, which the server takes as "do not cache this".
+    The browser asks again exactly when the answer may differ: the file changed, or there is a
+    new source to try. It starts with "0-" when nothing is saved, which the server takes as
+    "do not cache this". Called for every game on every /api/games, so it must never touch
+    the network.
     """
-    jpg, png, card, miss = _paths(game["id"])
     newest = 0
-    for path in (jpg, png, card, miss):
+    for path in _paths(game["id"]):
         try:
             newest = max(newest, int(os.path.getmtime(path)))
         except OSError:
             pass
-
-    if game.get("art_override"):
-        kind = "cover"
-    elif os.path.exists(jpg):
-        kind = "cover"
-    elif os.path.exists(card):
-        kind = "card"
-    elif os.path.exists(png):
-        # The .png is the raw icon a card gets built from, not something served on its
-        # own. Claiming "icon" here would style the tile for a 32px icon and then get a
-        # full-size card, so say nothing and let the image settle it once it loads.
-        kind = None
-    elif os.path.exists(miss):
-        kind = "placeholder"
-    else:
-        kind = None
-    return kind, f"{newest}-{_sources(game, cfg)}"
+    return f"{newest}-{_sources(game, cfg)}"
 
 
 def _find_cover(game, cfg, dest):

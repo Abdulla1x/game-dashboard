@@ -140,7 +140,7 @@ class SavingTest(unittest.TestCase):
             return None
 
         with mock.patch.object(server.pictures, "state", ends), \
-                mock.patch.object(server.art, "cache_state", lambda game, cfg: ("cover", "1")), \
+                mock.patch.object(server.art, "version", lambda game, cfg: "1"), \
                 mock.patch.object(server, "_history", lambda *of: (0, 0)), \
                 mock.patch.object(server.steamhours, "read", lambda cfg: {}):
             answer = server.games_payload()

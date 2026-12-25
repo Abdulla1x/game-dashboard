@@ -2,7 +2,7 @@
 
 The library is made up, and so are its pictures. A check is a function in tests/checks/: it
 runs in the page, uses the page's own modules, and sends back what it found. Time is real
-here, unlike in test_menu.py, because these checks measure it.
+here, because these checks measure it.
 
     py tests/new_page.py          serves 300 made-up games on port 8799, to look at by hand
 """
@@ -27,7 +27,20 @@ sys.path.insert(0, HERE)
 import groups  # noqa: E402
 import peicon  # noqa: E402
 import server  # noqa: E402
-from test_menu import find_browser  # noqa: E402
+
+
+def find_browser():
+    for name in ("google-chrome", "chromium", "chromium-browser", "chrome", "msedge"):
+        if shutil.which(name):
+            return shutil.which(name)
+    for base in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        for rest in (("Google", "Chrome", "Application", "chrome.exe"),
+                     ("Microsoft", "Edge", "Application", "msedge.exe")):
+            path = os.path.join(os.environ.get(base, ""), *rest)
+            if os.environ.get(base) and os.path.isfile(path):
+                return path
+    return None
+
 
 BROWSER = find_browser()
 CHECKS = os.path.join(HERE, "checks")
@@ -240,7 +253,7 @@ def serve(count, port=0, view=None, others=False):
         mock.patch.object(server.storeinfo, "items", lambda appids: {}),
         mock.patch.object(groups, "for_tags", lambda tags: ["Story"]),
         mock.patch.object(server.pictures, "state", picture_state),
-        mock.patch.object(server.art, "cache_state", lambda game, cfg: ("cover", "1-a")),
+        mock.patch.object(server.art, "version", lambda game, cfg: "1-a"),
     ]
     for patch in patches:
         patch.start()

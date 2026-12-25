@@ -164,13 +164,11 @@ def games_payload():
     out = []
     for game in STATE["library"].get("games", []):
         played, last_played = _history(stats, game, steam)
-        art_kind, art_version = art.cache_state(game, STATE["cfg"])
         out.append({
             **game,
             "running": game["id"] in playing,
             "playing_since": playing.get(game["id"]),
-            "art_kind": art_kind,
-            "art_version": art_version,
+            "art_version": art.version(game, STATE["cfg"]),
             "pictures": pictures.state(game, STATE["cfg"]),
             "playtime_seconds": played,
             "last_played": last_played,
@@ -178,7 +176,6 @@ def games_payload():
     return {
         "generated": STATE["library"].get("generated", 0),
         **working,
-        "groups": [g["name"] for g in STATE["groups"] if not g["hidden"]],
         "group_details": STATE["groups"],
         "games": out,
     }
@@ -976,10 +973,6 @@ class Handler(BaseHTTPRequestHandler):
         if route in ("/", "/index.html"):
             return self._send_file(os.path.join(config.WEB_DIR, "new", "index.html"))
 
-        # The page from before, kept for a while in case something is missing from the new one.
-        if route == "/old":
-            return self._send_file(os.path.join(config.WEB_DIR, "index.html"))
-
         # Where the new page was while it was being built. Not a permanent redirect: a browser
         # would remember that one for good.
         if route == "/new":
@@ -1018,7 +1011,7 @@ class Handler(BaseHTTPRequestHandler):
         target = os.path.join(config.WEB_DIR, rel)
         if not _within(config.WEB_DIR, target) or not os.path.isfile(target):
             return self._send(404, {"error": "not found"})
-        # Kept but always checked: a day-old app.js talking to an updated server breaks in
+        # Kept but always checked: a day-old main.js talking to an updated server breaks in
         # ways that look like bugs, and on loopback the check costs nothing.
         return self._send_file(target, cache=True, extra={"Cache-Control": "no-cache"})
 
@@ -1114,7 +1107,7 @@ class Handler(BaseHTTPRequestHandler):
                 {"Cache-Control": "no-cache"} if version.startswith("0-") else None))
         return self._send(
             200, art.placeholder_svg(game["name"]), "image/svg+xml",
-            {"Cache-Control": "no-cache", "X-Art-Kind": kind},
+            {"Cache-Control": "no-cache"},
         )
 
     def _picture(self, game_id, kind, version):
@@ -1374,10 +1367,7 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(checked, list) or any(c not in scan.CHECKED for c in checked):
             return self._send(400, {"error": f"checked must be some of: {', '.join(scan.CHECKED)}"})
         if payload.get("groups") is not None:
-            try:
-                payload = dict(payload, groups=_v_groups(payload["groups"]))
-            except Invalid as exc:
-                return self._send(400, {"error": str(exc)})
+            return self._send(400, {"error": "groups are chosen through /api/games"})
 
         if payload.get("art"):
             art_path = payload["art"]
@@ -1396,9 +1386,7 @@ class Handler(BaseHTTPRequestHandler):
                         rule.pop(field, None)
                     else:
                         rule[field] = value
-            if payload.get("groups") is not None:
-                groups.put(rule, game.get("moods") or [], STATE["groups"], payload["groups"])
-            elif "groups" in payload:
+            if "groups" in payload:
                 rule.pop("groups", None)   # back to the automatic moods. Own groups stay
             groups.tidy(overrides, game_id)
             config.write_json(config.OVERRIDES_JSON, overrides)

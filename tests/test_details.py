@@ -360,12 +360,11 @@ class ArtTest(DetailsCase):
 
     def test_the_address_changes_with_the_match_and_marks_unsaved_art(self):
         game = self.game("deepsea")
-        kind, before = art.cache_state(game, self.cfg)
+        before = art.version(game, self.cfg)
         self.assertTrue(before.startswith("0-"))
-        self.assertIsNone(kind)
-        self.assertNotEqual(before, art.cache_state(dict(game, steam_appid=11), self.cfg)[1])
+        self.assertNotEqual(before, art.version(dict(game, steam_appid=11), self.cfg))
         self.save(game, ".jpg")
-        self.assertFalse(art.cache_state(game, self.cfg)[1].startswith("0-"))
+        self.assertFalse(art.version(game, self.cfg).startswith("0-"))
 
 
 class EpicArtTest(DetailsCase):
