@@ -161,7 +161,7 @@ and groups that exist. `/api/games` sends the groups as `group_details`.
 
 ## Cover art (`art.py`)
 
-The fallback chain is in the README. Some things are easy to break:
+The fallback chain is in [docs/finding-games.md](docs/finding-games.md#cover-art). Some things are easy to break:
 
 - **Steam has two cache layouts** — files directly under the appid directory, and newer
   builds nesting each file in a hash-named subdirectory. Missing the second sends installed
