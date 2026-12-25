@@ -198,6 +198,8 @@ class PageCase(unittest.TestCase):
         width, height = width + 16, height + 147   # Chrome's own frame, also when headless
         argv = [BROWSER, "--headless=new", "--disable-gpu", "--no-first-run",
                 "--remote-debugging-port=0",   # or headless Chrome closes after one look
+                # Nothing is heard. A press made by a check does not count as one for Chrome.
+                "--mute-audio", "--autoplay-policy=no-user-gesture-required",
                 f"--window-size={width},{height}", f"--force-device-scale-factor={scale}",
                 f"--user-data-dir={profile}", *(flags or ["--force-prefers-no-reduced-motion"]),
                 f"http://127.0.0.1:{httpd.server_address[1]}/new?{name}"]

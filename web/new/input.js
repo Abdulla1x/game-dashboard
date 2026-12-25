@@ -7,11 +7,13 @@ import { readController, releaseController } from "./controllers.js";
 import { tileOf } from "./engine.js";
 import { gameOf } from "./library.js";
 import {
-  back, choose, comesLater, goToLetter, jump, openAll, openBoard, openGame, openSettings, stage,
+  choose, goBack, goToLetter, jump, openAll, openBoard, openGame, openSettings, stage,
   toggleFavourite, topView,
 } from "./navigate.js";
+import { openPick } from "./pick.js";
 import { letters } from "./screens.js";
 import { size } from "./sizes.js";
+import { wake } from "./sounds.js";
 import { openSearch } from "./typing.js";
 
 const FIRST_REPEAT = 300;   // ms before a held direction repeats
@@ -22,7 +24,7 @@ export const ACTIONS = {
   search: () => (topView().onSearch || openSearch)(),
   groups: () => openBoard(),
   all: () => openAll(),
-  pick: () => comesLater("Pick for me"),
+  pick: () => openPick(),
   settings: () => openSettings(),
   favourite: () => (topView().onFavourite || toggleFavourite)(),
 };
@@ -40,6 +42,7 @@ let whenHeld = () => {};
 export function onHold(callback) { whenHeld = callback; }
 
 export function press(source, direction) {
+  wake();
   if (isUsedUp()) return;
   Object.assign(held, { source, direction, due: performance.now() + FIRST_REPEAT });
   whenHeld(true);
@@ -87,8 +90,8 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) clear
 const ARROWS = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
 const KEYS = {
   Enter: choose,
-  Escape: back,
-  Backspace: back,
+  Escape: goBack,
+  Backspace: goBack,
   PageDown: () => jump(1),
   PageUp: () => jump(-1),
   End: ACTIONS.all,
@@ -105,7 +108,7 @@ function typeKey({ key, repeat }) {
   if (key === "Backspace") {
     if (typing.text) typing.erase();
     // Holding it down stops at the empty text. Only a new press goes back.
-    else if (!repeat && !overlay) back();
+    else if (!repeat && !overlay) goBack();
   } else if (key === "Enter" && onEnter) {
     if (!repeat) onEnter();
   } else if ([...key].length === 1 && (key !== " " || typing.text)) {
@@ -117,6 +120,7 @@ function typeKey({ key, repeat }) {
 addEventListener("keydown", (event) => {
   const { key } = event;
   if (event.ctrlKey || event.metaKey || event.altKey || key === "Shift") return;
+  wake();
   use("key");
   if (topView().onAnyPress && !/^F\d/.test(key)) {
     // A key still held from before is not a new press.
@@ -190,11 +194,11 @@ addEventListener("wheel", (event) => {
   view.scroll(across, Math.abs(across) > Math.abs(down) ? 0 : down, bandAt(view, event.target));
 }, { passive: true });
 
-addEventListener("pointerdown", () => use("mouse"));
+addEventListener("pointerdown", () => { wake(); use("mouse"); });
 addEventListener("mouseup", (event) => {
   if (event.button !== 3) return;   // the side button
   event.preventDefault();
-  back();
+  goBack();
 });
 
 addEventListener("click", (event) => {
@@ -218,7 +222,7 @@ addEventListener("click", (event) => {
     if (at(".heart")) return toggleFavourite();
     return choose();
   }
-  if (view.overlay && !at(".panel") && !at("#bar")) back();
+  if (view.overlay && !at(".panel") && !at("#bar")) goBack();
   return undefined;
 });
 

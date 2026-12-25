@@ -124,9 +124,13 @@ export const statusOf = (group) => (
 export const statusName = (status) => (
   STATUSES.find(([value]) => value === status)?.[1] || "None");
 
+/** Listed like a group too, for Pick for me. */
+export const UNPLAYED = "\tunplayed";
+
 /** The games of one group, most recent first. */
 export const gamesOf = (group) => once(`group ${group}`, () => {
   if (group === "all") return recentGames();
+  if (group === UNPLAYED) return recentGames().filter((g) => !g.last && !hours(g));
   if (statusOf(group)) return recentGames().filter((g) => g.status === statusOf(group));
   return recentGames().filter((g) => (
     group === "favourites" ? g.favourite : g.groups.includes(group)));
@@ -146,6 +150,22 @@ export const shelfGroups = () => once("shelves", () => (
 export const filterGroups = () => once("filters", () => (
   ["favourites", ...shownGroups(), ...STATUSES.map(([status]) => STATUS_GROUP + status)]
     .filter((group) => gamesOf(group).length)));
+
+/** What Pick for me may choose. A game that is finished or dropped only comes up when that is
+    what was asked for. */
+export const gamesToPick = (from) => once(`pick ${from}`, () => {
+  const games = gamesOf(from);
+  if (statusOf(from)) return games;
+  const left = games.filter((g) => g.status !== "finished" && g.status !== "dropped");
+  return left.length || from !== "all" ? left : games;
+});
+
+/** What Pick for me can be narrowed to. */
+export const pickSources = () => once("sources", () => (
+  ["all", UNPLAYED, ...filterGroups()].filter((from) => from === "all" || gamesToPick(from).length)));
+
+export const sourceName = (from) => (
+  { all: "Whole library", [UNPLAYED]: "Not played yet" }[from] || groupName(from));
 
 /** Each group's scene is the wide art of its most played game, never the same one twice. */
 export const groupScenes = () => once("scenes", () => {

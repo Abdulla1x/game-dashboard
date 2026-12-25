@@ -2,7 +2,8 @@
 
 import { message, use } from "./bar.js";
 import { ACTIONS, isUsedUp, press, release } from "./input.js";
-import { back, choose, jump } from "./navigate.js";
+import { choose, goBack, jump } from "./navigate.js";
+import { wake } from "./sounds.js";
 
 // The left stick starts a direction further out than it lets go, so it cannot flicker.
 const STICK = { start: 0.55, stop: 0.4 };
@@ -13,7 +14,7 @@ const RIGHT_TRIGGER = 7;
 // Browsers number the buttons of every known controller the same way.
 const BUTTONS = {
   0: choose,                       // A, Cross
-  1: back,                         // B, Circle
+  1: goBack,                       // B, Circle
   2: later("favourite"),   // X, Square
   3: later("search"),      // Y, Triangle
   4: () => jump(-1),
@@ -117,6 +118,7 @@ export function readController() {
     if (!isPressed(pad, button)) pressed.delete(button);
     else if (!pressed.has(button)) {
       pressed.add(button);
+      wake();
       if (!isUsedUp()) action();
     }
   }

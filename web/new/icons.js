@@ -26,6 +26,7 @@ export const STATUS_ICONS = {
   dropped: line('<path d="M6 6l12 12M18 6L6 18"/>', 1.9),
 };
 
+export const CIRCLE = line('<circle cx="12" cy="12" r="8"/>', 1.9);
 const RING = '<circle cx="12" cy="12" r="9"/>';
 const GROUPS = {
   all: '<path d="M4 4h6v7H4zM14 4h6v7h-6zM4 15h6v5H4zM14 15h6v5h-6z"/>',

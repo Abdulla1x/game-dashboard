@@ -31,15 +31,17 @@ const named = (names) => names.split(" ")
 const KEYS = {
   key: { ok: named("Enter"), back: named("Backspace"), jump: named("PgUp PgDn"),
     all: named("Shift+Tab"), settings: named("F2"), favourite: named("Space"),
-    search: named("Type"), groups: named("Tab"), leave: named("Esc") },
+    search: named("Type"), groups: named("Tab"), leave: named("Esc"),
+    pick: named("Home") },
   xbox: { ok: named("A"), back: named("B"), jump: named("LB RB"), all: named("RT"),
-    settings: named("Menu"), favourite: named("X"), search: named("Y"), groups: named("LT") },
+    settings: named("Menu"), favourite: named("X"), search: named("Y"), groups: named("LT"),
+    pick: named("View") },
   playstation: { ok: round(PLAYSTATION[0]), back: round(PLAYSTATION[1]), jump: named("L1 R1"),
     all: named("R2"), settings: named("Options"), favourite: round(PLAYSTATION[2]),
-    search: round(PLAYSTATION[3]), groups: named("L2") },
+    search: round(PLAYSTATION[3]), groups: named("L2"), pick: named("Create") },
   plain: { ok: round(FOUR_BUTTONS[0]), back: round(FOUR_BUTTONS[1]), jump: named("L R"),
     all: named("RT"), settings: named("Start"), favourite: round(FOUR_BUTTONS[2]),
-    search: round(FOUR_BUTTONS[3]), groups: named("LT") },
+    search: round(FOUR_BUTTONS[3]), groups: named("LT"), pick: named("Select") },
 };
 
 const BACK = ["back", "Back"];
@@ -47,7 +49,8 @@ const GROUPS = ["groups", "Groups"];
 const SEARCH = ["search", "Search"];
 const FAVOURITE = ["favourite", "Favourite"];
 const HINTS = {
-  home: [["ok", "Open"], GROUPS, ["jump", "Next group"], SEARCH, FAVOURITE, ["all", "All games"]],
+  home: [["ok", "Open"], GROUPS, ["jump", "Next group"], SEARCH, FAVOURITE, ["all", "All games"],
+    ["pick", "Pick for me"]],
   all: [["ok", "Open"], BACK, ["jump", "Next letter"], SEARCH, FAVOURITE, GROUPS],
   group: [["ok", "Open"], BACK, ["jump", "Next group"], FAVOURITE, GROUPS],
   board: [["ok", "Go"], BACK, ["all", "All games"], SEARCH],
@@ -60,6 +63,7 @@ const HINTS = {
   hidden: [["ok", "Open"], BACK, GROUPS],
   game: [["ok", "Choose"], BACK, FAVOURITE, SEARCH, GROUPS],
   start: [["ok", "Choose"], BACK],
+  pick: [["ok", "Choose"], BACK, ["pick", "Pick again"], FAVOURITE, GROUPS],
 };
 
 /** The hints of a screen. With a keyboard, a screen for typing uses some keys as letters. */
@@ -67,7 +71,9 @@ function hintsFor(view, kind) {
   let list = HINTS[view.name].filter(([action]) => action !== "jump" || !view.recentFirst);
   if (view.name === "menu" && view.typing) list = [...list, SEARCH];
   if (playingGames().length) list = list.slice(0, 5);   // the name of the game needs the room
-  if (view.onAnyPress && !view.selected) list = [BACK];   // nothing to choose yet
+  if (view.onAnyPress && !view.selected) {
+    list = view.name === "pick" ? [["ok", "Stop"]] : [BACK];   // nothing to choose yet
+  }
   if (kind !== "key" || !view.typing) return list;
   if (view.name === "keys") {
     return [["ok", view.asks ? "Save" : "Type"], ["back", "Delete"], ["leave", "Close"]];

@@ -217,6 +217,8 @@ it looks and behaves; this is what the code relies on.
 | `typing.js`, `search.js` | The search screen, the keys on the screen and naming; what matches and in which order |
 | `game-page.js`, `game-actions.js` | The page of one game, and what is under More |
 | `start-game.js` | Starting a game: waiting, started, or the error |
+| `pick.js` | Pick for me: what may come up, the covers that run past, the choice |
+| `sounds.js` | The menu sounds, made in code |
 | `menus.js` | The menu at the side, from a function that returns its rows |
 | `motion.js` | Opening a game out of its cover, turning that round, and the start screen |
 | `changes.js`, `ask.js` | Every change: shown at once, then saved. One way to ask the server |
@@ -257,6 +259,13 @@ it looks and behaves; this is what the code relies on.
 - **Starting does not go through the queue of changes.** It can wait minutes for Windows' permission
   window, and nothing else may wait for that. One start at a time. If its screen was closed, an error
   comes as a message.
+- **Pick for me is chosen before it is asked for.** `dealAhead` picks the game and loads its covers when
+  there is time, and `isGood` checks at the press that it can still be shown. The covers are put on the
+  screen once per run and are not part of the layout, so an update cannot disturb them.
+- **`back` is silent, `goBack` is a press on Back.** `open` plays `view.sound`, or the open sound. A new screen
+  needs nothing else, unless it closes itself.
+- **The audio is made just after the first press is drawn**, because that takes about 45 ms once. Everything asked
+  for meanwhile waits in `waiting`, at most 200 ms. It rests while another window is in front.
 - **A guess is never saved as a choice.** The Steam number, name and path are only sent when they are
   different from what was there.
 - The modules import each other. That works because they only use each other's functions later, never
@@ -265,7 +274,7 @@ it looks and behaves; this is what the code relies on.
 The checks (`tests/new_page.py`, `tests/checks/`) run inside a real browser against the real server
 with made-up games. **No check can start a game or open a folder:** `serve` in `tests/new_page.py`
 replaces both with fakes that work, fail, or are slow and get declined. The browser is told to
-allow motion, because it follows the Windows setting otherwise. `py tests/new_page.py` serves the same library to look at by hand.
+allow motion, because it follows the Windows setting otherwise, and it is muted. `py tests/new_page.py` serves the same library to look at by hand.
 
 ## Playtime (`playtime.py`, `processes.py`, `steamhours.py`)
 

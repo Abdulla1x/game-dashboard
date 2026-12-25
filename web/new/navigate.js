@@ -9,8 +9,10 @@ import { makeGamePage } from "./game-page.js";
 import { board, groupPage } from "./group-screens.js";
 import { detailsOf, gameOf, library, shownGroups } from "./library.js";
 import { closeBack, isLeaving, openFrom } from "./motion.js";
+import { dealAhead } from "./pick.js";
 import { all, hiddenGames, home, letters, settings } from "./screens.js";
 import { chooseView, clamp, fit, size } from "./sizes.js";
+import { play, volumeChanged } from "./sounds.js";
 
 export const stage = document.getElementById("stage");
 const views = document.getElementById("views");
@@ -47,7 +49,10 @@ function showStack() {
   drawBar();
 }
 
+/** Put a screen on top. `view.sound` is what is heard, "" for nothing. */
 export function open(view) {
+  const { sound = "open" } = view;
+  if (sound) play(sound);
   stack.push(view);
   view.refresh();
   view.still();
@@ -62,11 +67,28 @@ function close(view, { quick = true } = {}) {
   else view.el.remove();
 }
 
+/** Close the top screen without a sound, when it closes itself or because of something else. */
 export function back() {
   if (stack.length < 2) return;
   close(stack.pop(), { quick: false });
   topView().refresh();
   showStack();
+}
+
+/** Somebody pressed Back. */
+export function goBack() {
+  if (stack.length > 1) play("back");
+  back();
+}
+
+/** Close everything above the screen with this name. Returns it, or nothing when it is not open. */
+export function backTo(name) {
+  const view = stack.find((other) => other.name === name);
+  if (!view) return null;
+  while (topView() !== view) close(stack.pop());
+  view.refresh();
+  showStack();
+  return view;
 }
 
 export function goHome() {
@@ -111,16 +133,14 @@ export function openGroupFromBoard(group) {
 /** The board, on the group you are in. The same button closes it. */
 export function openBoard() {
   if (topView() === boardView) {
-    back();
+    goBack();
     return;
   }
   while (topView().overlay) back();
   const here = topView().group || topView().selected?.band.group
     || gameOf(topView().gameId)?.groups[0];
-  if (stack.includes(boardView)) {
-    while (topView() !== boardView) close(stack.pop());
-    boardView.refresh();
-    showStack();
+  if (backTo("board")) {
+    play("open");
     return;
   }
   boardView.refresh();
@@ -130,17 +150,18 @@ export function openBoard() {
 }
 
 export function sortAll(view) {
+  play("open");
   view.recentFirst = !view.recentFirst;
   view.layOut();
   drawBar();
 }
 
-/** The page of a game. It grows out of the tile it was opened from. */
-export function openGame(game) {
+/** The page of a game. It grows out of the tile it was opened from, or out of a cover at `at`. */
+export function openGame(game, at = null) {
   while (topView().overlay) back();
   const from = topView();
-  if (!game || from.gameId === game.id) return;
-  const place = from.selected?.game?.id === game.id ? from.placeOf(from.selected) : null;
+  if (!game || (from.name === "game" && from.gameId === game.id)) return;
+  const place = from.selected?.game?.id === game.id ? from.placeOf(from.selected) : at;
   const view = makeGamePage(game);
   view.opening = true;
   open(view);
@@ -152,7 +173,7 @@ export function openGame(game) {
 
 export function openSettings() {
   if (topView().name === "settings") {
-    back();
+    goBack();
     return;
   }
   while (topView().overlay) back();
@@ -205,14 +226,9 @@ export function choose() {
 export function toggleFavourite() {
   const game = gameOf(topView().gameId) || topView().selected?.game;
   if (!game) return;
+  play(game.favourite ? "remove" : "add");
   setFavourite([game.id], !game.favourite);
   message(game.favourite ? "Removed from favourites" : "Added to favourites");
-}
-
-// -- what later sessions build --------------------------------------------
-
-export function comesLater(what) {
-  message(`${what} will be added in a later update.`);
 }
 
 // -- settings -------------------------------------------------------------
@@ -220,17 +236,29 @@ export function comesLater(what) {
 export function changeScreen(name) {
   chooseView(name);
   saveChoices();
+  play("open");
   fitWindow(true);
 }
 
 export function changeHints(name) {
   choices.hints = name;
   saveChoices();
+  play("open");
   topView().layOut();
   drawBar();
 }
 
+/** Menu sounds on or off, and how loud. What is heard is the new volume. */
+export function changeSound(change) {
+  Object.assign(choices, change);
+  saveChoices();
+  volumeChanged();
+  play("open");
+  topView().layOut();
+}
+
 export function toggleFullScreen() {
+  play("open");
   const change = document.fullscreenElement ? document.exitFullscreen()
     : document.documentElement.requestFullscreen();
   change.catch(() => message("Press F11 for full screen."));
@@ -254,6 +282,9 @@ export function fitWindow(always = false) {
 /** Screens of a renamed group stay open. Call this before the library changes. */
 export function groupRenamed(name, to) {
   for (const view of [...stack, allView]) if (view.group === name) view.group = to;
+  if (choices.pickFrom !== name) return;
+  choices.pickFrom = to;
+  saveChoices();
 }
 
 /** Close the pages of groups and games that do not exist any more, and what lies over them. */
@@ -270,6 +301,9 @@ function closeGone() {
   }
   if (topView() !== top) showStack();
 }
+
+/** Something on Home changed that is not in the library. It is drawn when Home is shown. */
+export function homeChanged() { homeView.laidOut = ""; }
 
 /** Lay out again after the library changed. Hidden screens follow when there is time. */
 export function libraryChanged() {
@@ -298,6 +332,7 @@ function prepareHidden() {
       view.refresh();
     }
     homeView.refresh();
+    dealAhead();
   }, { timeout: 1500 });
 }
 

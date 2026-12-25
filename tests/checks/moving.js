@@ -46,7 +46,7 @@ export function untidy() {
   }
   for (const face of document.querySelectorAll(
     ".filter .face, .row .face, .button .face, .panel h2, .field, .action b, .action p, " +
-    ".command .face, .facts h1 b, .facts dd, .view-start .text b")) {
+    ".command .face, .facts h1 b, .facts dd, .view-start .text b, .picked b, .picked p")) {
     if (!face.checkVisibility({ visibilityProperty: true })) continue;
     if (face.scrollWidth > face.clientWidth + 1 || face.scrollHeight > face.clientHeight + 1) {
       found.push(`cut off: ${face.textContent.trim().slice(0, 30)}`);

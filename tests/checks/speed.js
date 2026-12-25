@@ -137,6 +137,17 @@ export async function speed() {
   }
   [out.ms["open a game"], out.ms["back from a game"]] = pages.map(slowest5);
 
+  goHome();
+  const covers = [[], []];
+  for (let i = 0; i < 10; i += 1) {
+    await wait(1300);   // the covers of the next one are loaded in the meantime
+    covers[0].push(measure(() => press("Home")));
+    await wait(i * 60);
+    covers[1].push(measure(() => press("ArrowUp")));
+  }
+  [out.ms["start Pick for me"], out.ms["skip Pick for me"]] = covers.map(slowest5);
+  goHome();
+
   out.held = await holdThroughUpdates();
   return out;
 }

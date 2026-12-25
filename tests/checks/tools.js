@@ -1,6 +1,7 @@
 // What the checks share: pressing keys, faking controllers, changing the library.
 
-import { watchChanges } from "/new/changes.js";
+import { setStatus, watchChanges } from "/new/changes.js";
+import { choices } from "/new/choices.js";
 import { openActions } from "/new/game-actions.js";
 import { openGroupsOf, openStatus } from "/new/game-page.js";
 import { openAddGames, openEditGroups } from "/new/group-screens.js";
@@ -9,6 +10,7 @@ import { update } from "/new/main.js";
 import {
   goHome, openAll, openBoard, openGame, openGroup, openSettings, topView,
 } from "/new/navigate.js";
+import { openPick } from "/new/pick.js";
 import { showFilter } from "/new/screens.js";
 import { startGame } from "/new/start-game.js";
 import { askName, openSearch } from "/new/typing.js";
@@ -65,6 +67,8 @@ const more = (key) => {
   press("Enter");
 };
 
+const gamePicked = "folder:T--8";
+
 /** Every screen there is, each opened from Home. */
 export const SCREENS = {
   home: () => goHome(),
@@ -91,6 +95,14 @@ export const SCREENS = {
   "did not start": async () => {
     under(8, (id) => startGame(gameOf(id)));
     await until(() => topView().state !== "asking");
+  },
+  "pick for me": () => { goHome(); openPick(); press("ArrowUp"); },
+  "pick from": () => { topView().goTo("pick:from"); press("Enter"); },
+  "pick for me, one game": () => {   // the one that gets a long name when games are running
+    setStatus([gamePicked], "want");
+    choices.pickFrom = "\tstatus want";
+    goHome();
+    openPick();
   },
 };
 

@@ -6,7 +6,7 @@ import { drawBar, input } from "./bar.js";
 import { View } from "./engine.js";
 import { escaped } from "./html.js";
 import { countOf, gamesOf, groupName, recentGames } from "./library.js";
-import { back, open, openGroup, topView } from "./navigate.js";
+import { back, goBack, open, openGroup, topView } from "./navigate.js";
 import { grid, title } from "./screens.js";
 import { findGames, findGroups } from "./search.js";
 import { size } from "./sizes.js";
@@ -127,7 +127,7 @@ function keys(view) {
   const last = row(4);
   key(last, "Space", 0, 4, () => typing.type(" "));
   key(last, "Delete", 4, 3, () => typing.erase());
-  key(last, "Done", 7, 3, asks ? view.save : back, asks ? "Save" : "Done");
+  key(last, "Done", 7, 3, asks ? view.save : goBack, asks ? "Save" : "Done");
   view.first = "key:A";
 }
 

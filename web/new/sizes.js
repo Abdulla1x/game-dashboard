@@ -18,6 +18,7 @@ const DESK = {
   row: 84, rows: 1240, panel: 900,
   board: { columns: 5, least: 178, twoLines: 222 }, buttons: [300, 300], editing: [250, 220, 130, 130, 250], find: 640, key: 84,
   page: { width: 1120, logo: [330, 300] }, start: 440,
+  pick: [460, 290, 320, 560],
 };
 
 const COUCH = {
@@ -33,6 +34,7 @@ const COUCH = {
   row: 80, rows: 1040, panel: 820,
   board: { columns: 4, least: 172, twoLines: 212 }, buttons: [290, 300], editing: [220, 190, 110, 110, 230], find: 620, key: 76,
   page: { width: 900, logo: [270, 200] }, start: 400,
+  pick: [400, 260, 290, 520],
 };
 
 /** The current fit, in layout pixels. `height` stops at the bottom bar. */
