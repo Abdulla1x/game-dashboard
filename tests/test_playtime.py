@@ -180,6 +180,12 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(self.sessions(), [(4, 300)])
         self.assertEqual(self.tracker.stats()["alpha"]["total_seconds"], 296)
 
+    def test_old_sessions_are_never_dropped(self):
+        for i in range(250):
+            self.tracker._record([("alpha", T0 + i * 100, T0 + i * 100 + 60)])
+        self.assertEqual(len(self.sessions()), 250)
+        self.assertEqual(self.sessions()[0], (0, 60))
+
     def test_already_running_when_the_dashboard_starts(self):
         self.run_for(30, self.alpha(T0 - 3600))
         self.run_for(15)

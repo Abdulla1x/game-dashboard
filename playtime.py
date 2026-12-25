@@ -267,7 +267,6 @@ class Tracker:
             entry["total_seconds"] += duration
             entry["last_played"] = int(seen)
             entry["sessions"].append({"start": int(started), "end": int(seen)})
-            entry["sessions"] = entry["sessions"][-200:]
             changed = True
             print(f"[playtime] {game_id} +{duration // 60}m")
         if changed:
