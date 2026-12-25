@@ -34,7 +34,11 @@ img { display: block; }
   --quiet: #c4c4c4;
   --empty: #1d1d1d;
   --line: #8a8a8a;
-  --action: #ffd400;
+  --action: #ffd400;   /* this and the next four are what a theme changes */
+  --glow-1: #26304a;
+  --glow-2: #2b2140;
+  --ground: #0b0c10;
+  --reach: 1;          /* how far the two glows go */
   --ease-out: cubic-bezier(.23, 1, .32, 1);
   --slide: 110ms;
   --corner: 14px;
@@ -50,6 +54,14 @@ img { display: block; }
   color: var(--text);
   font: 500 calc(28px * var(--read))/1.25 Archivo, "Segoe UI", sans-serif;
 }
+/* The theme is known a moment after the page is. */
+#stage:not([data-theme]) > #background { visibility: hidden; }
+/* All of them dark: whether a logo can be read was measured on dark. */
+#stage[data-theme="forest"] { --action: #a8e05f; --glow-1: #063822; --glow-2: #2a3407; --ground: #06160e; --reach: 1.35; }
+#stage[data-theme="ember"] { --action: #ff9f45; --glow-1: #571e0c; --glow-2: #551233; --ground: #1f0d09; --reach: 1.35; }
+#stage[data-theme="ocean"] { --action: #4fe0cf; --glow-1: #03353f; --glow-2: #122a6d; --ground: #071420; --reach: 1.35; }
+#stage[data-theme="black"] { --glow-1: #000; --glow-2: #000; --ground: #000; }
+#stage[data-theme="black"] #background::after { display: none; }   /* the grain would make it grey */
 #stage[data-view="couch"] { --corner: 12px; --ring-corner: 23px; }
 #stage[data-text="large"] { --read: 1.2; }
 #stage[data-input="pad"], #stage[data-input="key"] { cursor: none; }
@@ -58,9 +70,9 @@ img { display: block; }
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(70% 90% at 14% -10%, #26304a, #0000),
-    radial-gradient(60% 80% at 100% 0, #2b2140, #0000),
-    #0b0c10;
+    radial-gradient(calc(70% * var(--reach)) calc(90% * var(--reach)) at 14% -10%, var(--glow-1), #0000),
+    radial-gradient(calc(60% * var(--reach)) calc(80% * var(--reach)) at 100% 0, var(--glow-2), #0000),
+    var(--ground);
 }
 #background::after {
   content: "";
@@ -81,7 +93,7 @@ img { display: block; }
 
 .view { position: absolute; inset: 0 0 var(--bar); overflow: hidden; contain: strict; }
 .view.off { content-visibility: hidden; visibility: hidden; pointer-events: none; }
-.view-home, .view-all, .view-settings, .view-group, .view-board, .view-search, .view-add, .view-edit, .view-hidden, .view-folders, .view-check, .view-space, .view-covers, .view-stats { mask: linear-gradient(0deg, #0000, #000 30px); }
+.view-home, .view-all, .view-settings, .view-group, .view-board, .view-search, .view-add, .view-edit, .view-rules, .view-hidden, .view-folders, .view-check, .view-space, .view-covers, .view-stats { mask: linear-gradient(0deg, #0000, #000 30px); }
 
 .world {
   position: absolute;
@@ -372,6 +384,12 @@ img { display: block; }
   background: linear-gradient(90deg, oklch(.33 var(--strength) var(--hue)) 36%,
     oklch(.33 var(--strength) var(--hue) / .8) 62%, #0000 88%);
 }
+.action .melt {   /* long names reach the part where the picture shows, which can be white */
+  background:
+    linear-gradient(90deg, oklch(.33 var(--strength) var(--hue)) 36%,
+      oklch(.33 var(--strength) var(--hue) / .8) 62%, #0000 88%),
+    linear-gradient(0deg, oklch(.2 calc(var(--strength) * .5) var(--hue) / .8) 48%, #0000 88%);
+}
 [data-view="couch"] .action .face { padding: 16px 20px 18px; }
 [data-view="couch"] .action b { font-size: 34px; }
 [data-view="couch"] .action p { margin-top: 4px; font-size: calc(26px * var(--read)); -webkit-line-clamp: 2; }
@@ -395,9 +413,9 @@ img { display: block; }
 .group .melt {
   background:
     linear-gradient(90deg, oklch(.36 var(--strength) var(--hue)) 18%,
-      oklch(.36 var(--strength) var(--hue) / .86) 38%, oklch(.36 var(--strength) var(--hue) / .3) 72%,
+      oklch(.36 var(--strength) var(--hue) / .86) 38%, oklch(.36 var(--strength) var(--hue) / .45) 72%,
       oklch(.36 var(--strength) var(--hue) / .12)),
-    linear-gradient(0deg, oklch(.2 calc(var(--strength) * .5) var(--hue) / .75), #0000 62%);
+    linear-gradient(0deg, oklch(.2 calc(var(--strength) * .5) var(--hue) / .75) 25%, #0000 75%);
 }
 .group.plain .face { border: 3px dashed var(--line); background: #ffffff12; box-shadow: none; }
 .group.plain .drawing > .icon { left: 23px; top: 19px; color: var(--quiet); }

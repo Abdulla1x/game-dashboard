@@ -1,14 +1,19 @@
 // How long the work behind a press takes, with the browser's own layout included.
 
+import { makeGroup } from "/changes.js";
+import { choices } from "/choices.js";
 import { openAddGames } from "/group-screens.js";
 import { openCovers } from "/covers.js";
 import { shownGroups } from "/library.js";
-import { goHome, openAll, openBoard, openGroupFromBoard, topView } from "/navigate.js";
+import {
+  goHome, openAll, openBoard, openGroupFromBoard, openSettings, topView,
+} from "/navigate.js";
+import { openRules } from "/rules-screen.js";
 import { size } from "/sizes.js";
 import { openSpace } from "/space.js";
 import { askStats, openStats } from "/stats.js";
 import { openYear } from "/year.js";
-import { change, frames, keyDown, keyUp, press, shelves, until, wait } from "./tools.js";
+import { change, frames, keyDown, keyUp, press, saved, shelves, until, wait } from "./tools.js";
 
 function measure(action) {
   const start = performance.now();
@@ -167,7 +172,62 @@ export async function speed() {
     goHome();
   }
 
+  // A group with rules, which is a third of all games here.
+  await makeGroup("By rules", { groups: names.slice(0, 5) });
+  await saved.quiet();
+  const rules = [];
+  for (let i = 0; i < 15; i += 1) {
+    goHome();
+    await frames(1);
+    rules.push(measure(() => openRules("By rules")));
+    await frames(2);
+  }
+  out.ms["open the rules"] = slowest5(rules);
+  topView().goTo("rule:hours");
+  out.ms["change a rule"] = await repeat(20, () => press("ArrowRight"));
+  out.ms["move in the rules"] = await repeat(30, (i) => press(moves[i % 4]));
+  await saved.quiet();
+  goHome();
+
   out.held = await holdThroughUpdates();
+  return out;
+}
+
+/** The goals in the theme the page starts with. */
+export async function themeSpeed() {
+  await askStats();
+  await wait(800);
+  const ms = {};
+  const out = { view: size.layout.name, sizes: size.layout.sizes, theme: choices.theme, ms };
+  const moves = ["ArrowDown", "ArrowRight", "ArrowRight", "ArrowLeft"];
+  const opened = async (open) => {
+    const times = [];
+    for (let i = 0; i < 12; i += 1) {
+      times.push(measure(() => open(i)));
+      await wait(40);
+      goHome();
+      await frames(2);
+    }
+    return slowest5(times);
+  };
+  ms.move = await repeat(40, (i) => press(moves[i % 4]));
+  ms["open All games"] = await opened(openAll);
+  openAll();
+  ms["move in All games"] = await repeat(30, (i) => press(i % 3 ? "ArrowDown" : "ArrowRight"));
+  goHome();
+  ms["open the board"] = await opened(openBoard);
+  ms["open a group"] = await opened((i) => openGroupFromBoard(shownGroups()[i % 9]));
+  ms["open a game"] = await opened((i) => {
+    topView().goTo(shelves()[i % 9].tiles[i % 4]);
+    press("Enter");
+  });
+  ms["open Stats"] = await opened(() => openStats("2026"));
+  openStats("2026");
+  ms["move in Stats"] = await repeat(20, () => press("ArrowDown"));
+  goHome();
+  openSettings();
+  topView().goTo("setting:theme");
+  ms["change the theme"] = await repeat(15, () => press("ArrowRight"));
   return out;
 }
 

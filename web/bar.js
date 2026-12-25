@@ -58,6 +58,7 @@ const HINTS = {
   search: [["ok", "Open"], BACK, FAVOURITE, GROUPS],
   add: [["ok", "Add or remove"], ["back", "Done"], SEARCH],
   edit: [["ok", "Choose"], BACK, GROUPS],
+  rules: [["ok", "Change"], BACK, FAVOURITE, GROUPS],
   keys: [["ok", "Type"], ["back", "Close"], ["favourite", "Delete"], ["search", "Space"]],
   menu: [["ok", "Choose"], ["back", "Close"]],
   settings: [["ok", "Change"], BACK],

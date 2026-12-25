@@ -49,6 +49,8 @@ export const CLOCK = line('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5
 export const DOWNLOAD = line('<path d="M12 4v11M7 10.5l5 5 5-5M4.5 20h15"/>', 1.9);
 export const WINDOW = line('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 9.5h17"/>', 1.9);
 export const ADD = line('<path d="M12 4.5v15M4.5 12h15"/>', 1.9);
+export const COMBINE = line('<circle cx="9" cy="12" r="5.8"/><circle cx="15" cy="12" r="5.8"/>', 1.9);
+export const RULES = line('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', 1.9);
 export const EDIT = line('<path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19zM14 6.5l3.5 3.5"/>', 1.9);
 
 /** Cross, Circle, Square, Triangle. */

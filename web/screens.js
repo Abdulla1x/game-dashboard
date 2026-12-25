@@ -3,7 +3,7 @@
 import { escaped } from "./html.js";
 import { CLOCK, DOWNLOAD, NEXT, PREVIOUS, STATUS_ICONS, WINDOW, groupIcon } from "./icons.js";
 import {
-  ABSENT, LYING, TOOLS, countOf, filterGroups, gamesOf, groupColour, groupName, hours, library, otherLists,
+  ABSENT, LYING, TOOLS, countOf, fillsItself, filterGroups, gamesOf, groupColour, groupName, hours, library, otherLists,
   recentGames, shelfGroups, sizeOf, sourceName, statusOf,
 } from "./library.js";
 import { openAddApp } from "./library-screens.js";
@@ -14,6 +14,7 @@ import {
   back, openAll, openFolders, openGame, openGroup,
 } from "./navigate.js";
 import { openAddGames } from "./group-screens.js";
+import { openRules } from "./rules-screen.js";
 import { LARGE, chosen, clamp, size } from "./sizes.js";
 import { play } from "./sounds.js";
 import { openStats } from "./stats.js";
@@ -157,7 +158,8 @@ export function home(view) {
       group, tall: true, look: library.version,
       ...(games.length
         ? { title: `Open ${group}`, line: countOf(games.length), press: () => openGroup(group) }
-        : { title: "Add games", line: "Nothing here yet", press: () => openAddGames(group) }),
+        : fillsItself(group) ? { title: "Its rules", line: "No game fits", press: () => openRules(group) }
+          : { title: "Add games", line: "Nothing here yet", press: () => openAddGames(group) }),
     });
     band.html = heading(group, games.length, group)
       + (band.contentWidth > size.width ? ARROWS : "");

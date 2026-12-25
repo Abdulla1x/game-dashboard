@@ -10,15 +10,16 @@ import { choices } from "./choices.js";
 import { buttons, openEditGroups } from "./group-screens.js";
 import { countOf, dayOf, library, shownGroups, toCheck } from "./library.js";
 import { openAddApp } from "./library-screens.js";
-import { openMenu } from "./menus.js";
+import { choice, openMenu } from "./menus.js";
 import {
-  back, changeHints, changeScreen, changeSound, isOpen, openCheck, openFolders, openHidden, settingsChanged,
+  back, changeHints, changeScreen, changeSound, changeTheme, isOpen, openCheck, openFolders, openHidden, settingsChanged,
   toggleFullScreen, topView,
 } from "./navigate.js";
 import { title } from "./screens.js";
 import { measureSizes, openSpace, unmeasured } from "./space.js";
 import { SCREENS, TEXTS, TILES, chosen, clamp, size } from "./sizes.js";
 import { play } from "./sounds.js";
+import { THEMES } from "./themes.js";
 import { askName } from "./typing.js";
 
 const HINTS = [["auto", "Automatic"], ["xbox", "Xbox"], ["playstation", "PlayStation"],
@@ -60,13 +61,6 @@ async function save(fields) {
   if (said.reinstall_required.length) notes.push('Saved. Run "py install.py" once to change the shortcut');
   if (notes.length) message(`${notes.join(". ")}.`);
   return said;
-}
-
-/** A value with a few answers, changed with left and right or by pressing it. */
-function choice(options, current, change) {
-  const i = Math.max(0, options.findIndex(([value]) => value === current));
-  const adjust = (step) => change(options[(i + step + options.length) % options.length][0]);
-  return { value: options[i][1], adjust, press: () => adjust(1) };
 }
 
 /** In steps of ten. Pressing it goes round, left and right stop at the ends. */
@@ -220,6 +214,7 @@ function sections() {
       ["screen", "Screen", forScreen("view", SCREENS)],
       ["tiles", "Tile size", forScreen("tiles", TILES)],
       ["text", "Text size", forScreen("text", TEXTS)],
+      ["theme", "Theme", choice(THEMES, choices.theme, changeTheme)],
       ["hints", "Button hints", choice(HINTS, choices.hints, changeHints)],
       ["full", "Full screen", {
         value: document.fullscreenElement ? "On" : "Off", press: toggleFullScreen,

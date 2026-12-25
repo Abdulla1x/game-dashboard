@@ -333,7 +333,7 @@ def carry_moved(games, overrides, played_ids):
         rule = overrides.get(new["id"])
         rule = dict(rule) if isinstance(rule, dict) else {}
         for field in ("name", "steam_appid", "art", "logo", "hidden", "companions", "checked",
-                      "type", "groups", "own_groups", "favourite", "status"):
+                      "type", "groups", "own_groups", "left_out", "favourite", "status"):
             if field in before:
                 rule.setdefault(field, before[field])
         if before.get("exe") and "exe" not in rule:
@@ -366,7 +366,7 @@ _TOOLS = re.compile(
 
 TYPES = ("game", "launcher", "tool")
 CHECKED = ("group", "cover", "missing")   # what "Leave it" was said to in Check the library
-STATUSES = ("want", "playing", "finished", "dropped")   # set by hand; most games have none
+STATUSES = groups.STATUSES   # set by hand; most games have none
 
 
 def _auto_type(name):
@@ -385,7 +385,7 @@ def restore(game):
         game["steam_appid"] = game["found_appid"]
     game.update(game.pop("found_program", {}))
     for derived in ("hidden", "art_override", "cover_chosen", "no_logo", "companions", "checked", "type",
-                    "groups", "moods", "favourite", "status", "match", "store_title", "covers", "heroes"):
+                    "groups", "left_out", "moods", "favourite", "status", "match", "store_title", "covers", "heroes"):
         game.pop(derived, None)
 
 
@@ -448,14 +448,16 @@ def enrich(games, overrides):
 
 
 def place_in_groups(games, overrides):
-    """Work out `groups`, `favourite` and `status` from the rules. Needs only what the games
-    carry already, so it can run again at any moment, for any number of games."""
+    """Work out `groups`, `left_out`, `favourite` and `status` from the rules. Needs only what the
+    games carry already, so it can run again at any moment, for any number of games. The page adds
+    the groups that fill themselves."""
     listed = groups.settle(overrides.get("groups"))
     for game in games:
         rule = overrides.get(game["id"])
         rule = rule if isinstance(rule, dict) else {}
         game["groups"] = (groups.resolve(rule, game.get("moods") or [], listed)
                           if game.get("type") == "game" else [])
+        game["left_out"] = groups.left_out(rule, listed)
         game["favourite"] = rule.get("favourite") is True
         game["status"] = rule["status"] if rule.get("status") in STATUSES else None
 

@@ -118,9 +118,10 @@ Everything chosen is in `overrides.json`, so a scan re-applies it like any other
 
 ```json
 "groups": [{"name": "Story"}, {"name": "Party", "mood": "Friendslop"},
-           {"name": "Weekend picks", "colour": 0}, {"name": "Survival", "hidden": true}],
+           {"name": "Weekend picks", "colour": 0}, {"name": "Survival", "hidden": true},
+           {"name": "Short ones", "colour": 1, "rules": {"groups": ["Story", "Party"], "size": "under5"}}],
 "steam:123": {"favourite": true, "groups": ["Story"], "own_groups": ["Weekend picks"],
-              "status": "finished"}
+              "left_out": ["Short ones"], "status": "finished"}
 ```
 
 - **The list is the order, the names and what is hidden.** `settle` adds the moods that are
@@ -137,13 +138,30 @@ Everything chosen is in `overrides.json`, so a scan re-applies it like any other
   groups again when it arrives, because it started from older choices.
 - **A broken `overrides.json` is never written over.** A change is refused until the file is repaired.
 
+**Groups that fill themselves.** The server checks and keeps the rules (`RULES`), the page works out
+which games fit (`fillGroups` in `web/rules.js`). Hours, hearts and status change on the page first, so
+a group follows at once, and the server needs the result for nothing.
+
+- **A game has to fit every rule**, and no rules at all (`{}`) fit nothing. `rules` missing or `null` is
+  an ordinary group. Combining is a group whose only rule is `groups`.
+- **By hand always wins**: `own_groups` adds a game whatever the rules say, `left_out` keeps it out. The
+  record a page gets has the filled groups in `groups` and what the server sent in `chosen`.
+- **A source that is deleted leaves an empty list**, which fits nothing. Dropping the rule instead would
+  let every game in.
+- **No circles.** `set_rules` refuses a group that would take from itself, also through others, and
+  `settle` repairs one from a hand edit. `fillGroups` relies on this to do sources first.
+- Renaming and deleting a group cover `rules.groups` and `left_out` too.
+- "Last 30 days" depends on the day, so the day is part of what `takeAnswer` compares.
+- `web/rules.js` imports nothing, because `library.js` needs it while the page is still loading.
+
 `POST /api/games` changes many games at once: `{ids, favourite, add, remove}`. `POST /api/groups`
-makes, renames, deletes, hides and orders groups. Both only accept ids that are in the library
+makes, renames, deletes, hides and orders groups, sets rules, stops filling (`stop`, with the ids to
+keep) and forgets what was done by hand (`forget`). Both only accept ids that are in the library
 and groups that exist. `/api/games` sends the groups as `group_details`.
 
 ## Cover art (`art.py`)
 
-The fallback chain is in the README. Some things are easy to break:
+The fallback chain is in [docs/finding-games.md](docs/finding-games.md#cover-art). Some things are easy to break:
 
 - **Steam has two cache layouts** — files directly under the appid directory, and newer
   builds nesting each file in a hash-named subdirectory. Missing the second sends installed
@@ -217,6 +235,7 @@ it looks and behaves; this is what the code relies on.
 | `library.js` | Turns the answer into games and groups. Everything drawn comes from here |
 | `screens.js` | Home, All games and the menus, as bands of tiles |
 | `group-screens.js` | The board, a group's page, adding games, editing groups |
+| `rules.js`, `rules-screen.js` | Which games fit a group's rules; setting them, and combining groups |
 | `settings-screens.js` | Settings, game folders, accounts and keys |
 | `library-screens.js` | Adding and editing an entry, and Check the library |
 | `typing.js`, `search.js` | The search screen, the keys on the screen and naming; what matches and in which order |
@@ -235,6 +254,7 @@ it looks and behaves; this is what the code relies on.
 | `navigate.js` | Which screen is showing, and what each action does |
 | `input.js`, `controllers.js` | Keys, mouse, controllers, and holding a direction |
 | `bar.js`, `sizes.js`, `choices.js` | Hints and messages; desk, couch and scaling; what is remembered |
+| `themes.js` | The list of themes, and showing one |
 
 - **Positions are numbers.** A layout function only calls `band()` and `add()`. A move never asks
   the browser where something is, which is what keeps it under 2 ms with 300 games.
@@ -249,6 +269,9 @@ it looks and behaves; this is what the code relies on.
   that one holds the keys and saving it scans. The page sends only what changed, so two windows do not undo
   each other. `choices.js` loads it before anything is drawn, and takes over what a browser kept before.
   Without `/api/view`, which is a server from before it, the browser keeps it.
+- **A theme is five variables on `#stage`** (`style.css`), chosen by `data-theme`, so nothing is laid out or
+  drawn again. A colour that has a meaning is not one of them. The list of names is in `view.py`,
+  `choices.js` and `themes.js`; `test_themes.py` compares them and measures the contrast in each.
 - **`layoutOf` makes the numbers for one tile and text size** and keeps them. Its `sizes` is part of `geometry()`,
   which is how a kept screen notices the change.
 - **Keys must be stable and unique:** `prefix:game id` for games, the group's name for shelves.
@@ -281,8 +304,9 @@ it looks and behaves; this is what the code relies on.
   screen once per run and are not part of the layout, so an update cannot disturb them.
 - **`back` is silent, `goBack` is a press on Back.** `open` plays `view.sound`, or the open sound. A new screen
   needs nothing else, unless it closes itself.
-- **The audio is made just after the first press is drawn**, because that takes about 45 ms once. Everything asked
-  for meanwhile waits in `waiting`, at most 200 ms. It rests while another window is in front.
+- **The audio is made in a quiet moment after the start** (`makeAhead`) and stays off until the first press. Making
+  it holds the page up for 30 to 50 ms, or longer when Windows' audio is asleep. If a press comes first, it is made
+  just after that press is drawn. Everything asked for meanwhile waits in `waiting`, at most 200 ms. It rests while another window is in front.
 - **A guess is never saved as a choice.** The Steam number, name and path are only sent when they are
   different from what was there.
 - The modules import each other. That works because they only use each other's functions later, never

@@ -1,5 +1,5 @@
 // The menu sounds, made in code from one chord (D major). DESIGN.md says what each one is.
-// Nothing exists until the first press, and a sound is never the only sign of anything.
+// Nothing is heard before the first press, and a sound is never the only sign of anything.
 
 import { choices } from "./choices.js";
 
@@ -143,18 +143,28 @@ function playWaiting() {
   }
 }
 
+function make() {
+  context = new AudioContext({ latencyHint: "interactive" });
+  output = makeOutput(context);
+  context.onstatechange = () => { if (context.state === "running") playWaiting(); };
+}
+
+/** For a quiet moment: making the audio holds everything up for 30 to 50 ms, and for longer when
+    Windows' audio has to wake up. It stays off until the first press. */
+export function makeAhead() {
+  if (context || !choices.sound) return;
+  make();
+  if (!pressed && context.state === "running") context.suspend();
+}
+
 function resume() {
   if (!choices.sound || !pressed) return;
-  if (!context) {
-    context = new AudioContext({ latencyHint: "interactive" });
-    output = makeOutput(context);
-    context.onstatechange = () => { if (context.state === "running") playWaiting(); };
-  }
+  if (!context) make();
   if (context.state !== "running") context.resume().catch(() => {});
 }
 
-/** Call this on every press. Making the audio takes a moment the first time, so it is done once
-    the press can be seen. */
+/** Call this on every press. If one comes before `makeAhead`, the audio is made once the press can
+    be seen. */
 export function wake() {
   clearTimeout(resting);
   if (context?.state === "running") return;

@@ -43,7 +43,8 @@ class ViewTest(unittest.TestCase):
     def test_anything_else_is_refused_and_changes_nothing(self):
         view.change({"volume": 30})
         for bad in ([], {"volume": 5}, {"volume": True}, {"volume": "50"}, {"sound": 1},
-                    {"hints": "wii"}, {"hints": []}, {"pickFrom": ""}, {"pickFrom": "x" * 61},
+                    {"hints": "wii"}, {"hints": []}, {"theme": "pink"}, {"theme": None}, {"theme": []},
+                    {"pickFrom": ""}, {"pickFrom": "x" * 61},
                     {"steam_api_key": "abc"}, {"screens": []}, {"screens": {"wide": {}}},
                     {"screens": {"2560": "couch"}}, {"screens": {"2560": {"tiles": "huge"}}},
                     {"screens": {"2560": {"tiles": ["small"]}}},

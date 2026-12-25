@@ -13,6 +13,9 @@ import unittest
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+import server  # noqa: E402
 
 # A dashboard with a data folder of its own, no games and no scan. Its tracker only leaves a mark.
 DASHBOARD = """
@@ -108,6 +111,13 @@ class OneDashboardTest(unittest.TestCase):
         self.assertEqual(self.trackers(), 0)
         taken.close()
         self.assertTrue(self.answers(port))
+
+    def test_a_browser_can_connect_many_times_at_once(self):
+        """While the dashboard is busy they wait in line, and none is sent away."""
+        httpd = server.Server(("127.0.0.1", 0), server.Handler)   # it answers nobody yet
+        self.addCleanup(httpd.server_close)
+        for _ in range(20):
+            self.addCleanup(socket.create_connection(httpd.server_address, 0.4).close)
 
 
 if __name__ == "__main__":

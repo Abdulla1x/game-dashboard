@@ -6,7 +6,9 @@ how far down that list to look: "Building" in fourth place says something about 
 
 On top of these moods come the groups people make themselves. All of them are stored as plain
 names in data/overrides.json: the list of groups under "groups", and what was chosen for one
-game in that game's rule. ARCHITECTURE.md, "Groups and favourites", says what has to stay true.
+game in that game's rule. A group with "rules" fills itself. Which games fit is worked out by the
+page (web/rules.js); here the rules are only checked and kept. ARCHITECTURE.md, "Groups and
+favourites", says what has to stay true.
 """
 
 import unicodedata
@@ -52,6 +54,12 @@ def for_tags(tags):
 
 LONGEST_NAME = 40
 
+# What a group can fill itself by, and the answers there are. "groups" is a list of names. A game
+# has to fit every rule, so a group without any stays empty.
+STATUSES = ("want", "playing", "finished", "dropped")
+RULES = {"hours": ("none", "under2", "to20", "over20"), "last": ("month", "long", "never"),
+         "size": ("under5", "to50", "over50"), "status": STATUSES}
+
 # Names the page uses for its own things.
 _RESERVED = {"all", "allgames", "allgroups", "favourites", "favorites", "pick", "pickforme"}
 
@@ -71,7 +79,8 @@ def settle(saved):
 
     A mood that is not listed is added at the end, so nothing saved means the nine moods.
     A mood keeps its "mood" when it is renamed. A group somebody made has a "colour" instead,
-    a number that stays the same whatever happens to the other groups.
+    a number that stays the same whatever happens to the other groups, and "rules" when it
+    fills itself.
     """
     entries = [e for e in (saved if isinstance(saved, list) else [])
                if isinstance(e, dict) and isinstance(e.get("name"), str) and e["name"].strip()]
@@ -85,11 +94,17 @@ def settle(saved):
         if key(name) in names or mood in moods:
             continue
         names.add(key(name))
-        group = {"name": name, "mood": mood, "colour": None, "hidden": entry.get("hidden") is True}
+        group = {"name": name, "mood": mood, "colour": None, "hidden": entry.get("hidden") is True,
+                 "rules": None}
         if mood:
             moods.add(mood)
         elif isinstance(entry.get("colour"), int) and entry["colour"] >= 0:
             group["colour"] = entry["colour"]
+        if not mood and isinstance(entry.get("rules"), dict):
+            # A mistake in the groups must not turn into "any group".
+            known = _known(entry["rules"])
+            group["rules"] = {k: [] if k == "groups" and v is None else v
+                              for k, v in known.items() if k == "groups" or v is not None}
         out.append(group)
     for group in out:
         if not group["mood"] and group["colour"] is None:
@@ -97,8 +112,47 @@ def settle(saved):
     for mood in NAMES:
         if mood not in moods:
             name = mood if key(mood) not in names else f"{mood} (automatic)"
-            out.append({"name": name, "mood": mood, "colour": None, "hidden": False})
+            out.append({"name": name, "mood": mood, "colour": None, "hidden": False, "rules": None})
+    _repair_sources(out)
     return out
+
+
+def _known(rules):
+    """The rules in their order, None for an answer that does not exist."""
+    out = {}
+    if "groups" in rules:
+        names = rules["groups"]
+        good = isinstance(names, list) and all(isinstance(n, str) for n in names)
+        out["groups"] = list(dict.fromkeys(names)) if good else None
+    for kind, answers in RULES.items():
+        if kind in rules:
+            out[kind] = rules[kind] if rules[kind] in answers else None
+    return out
+
+
+def _repair_sources(listed):
+    """Leave out groups that are gone, and what would make a group depend on itself. An empty
+    list stays: a group whose sources are gone fits nothing, and must not suddenly take all."""
+    by_name = {g["name"]: g for g in listed}
+    for group in listed:
+        if group["rules"] and "groups" in group["rules"]:
+            wanted, group["rules"]["groups"] = group["rules"]["groups"], []
+            group["rules"]["groups"] = [
+                n for n in wanted if n in by_name and not _leads_to(by_name, n, group["name"])]
+
+
+def _leads_to(by_name, start, goal):
+    """Whether `start` is `goal`, or takes games from it, directly or through others."""
+    seen, left = set(), [start]
+    while left:
+        name = left.pop()
+        if name == goal:
+            return True
+        if name in seen or name not in by_name:
+            continue
+        seen.add(name)
+        left += (by_name[name]["rules"] or {}).get("groups") or []
+    return False
 
 
 def _free_colour(listed):
@@ -111,7 +165,8 @@ def _save(overrides, listed):
         {"name": g["name"],
          **({"mood": g["mood"]} if g["mood"] and g["mood"] != g["name"] else {}),
          **({"colour": g["colour"]} if not g["mood"] else {}),
-         **({"hidden": True} if g["hidden"] else {})}
+         **({"hidden": True} if g["hidden"] else {}),
+         **({"rules": g["rules"]} if g["rules"] is not None else {})}
         for g in listed]
 
 
@@ -140,13 +195,71 @@ def _checked(name, listed, but=None):
     return name
 
 
-def make(overrides, name):
-    """Add a group at the end. Returns its name."""
+def make(overrides, name, rules=None):
+    """Add a group at the end, one that fills itself when there are rules. Returns its name."""
     listed = settle(overrides.get("groups"))
     name = _checked(name, listed)
-    listed.append({"name": name, "mood": None, "colour": _free_colour(listed), "hidden": False})
+    group = {"name": name, "mood": None, "colour": _free_colour(listed), "hidden": False,
+             "rules": None}
+    listed.append(group)
+    if rules is not None:
+        group["rules"] = _checked_rules(rules, listed, group)
     _save(overrides, listed)
     return name
+
+
+def _checked_rules(rules, listed, group):
+    """Rules that can be used for this group, or Refused."""
+    if not isinstance(rules, dict) or set(rules) - set(RULES) - {"groups"}:
+        raise Refused("Those rules do not exist.")
+    known = _known(rules)
+    if None in known.values():
+        raise Refused("One of those rules has an answer that does not exist.")
+    by_name = {g["name"]: g for g in listed}
+    for name in known.get("groups", []):
+        _find(listed, name)
+        if _leads_to(by_name, name, group["name"]):
+            raise Refused(f"{name} takes its games from this group, so it cannot be the other way "
+                          "round too.")
+    return known
+
+
+def set_rules(overrides, name, rules):
+    """Let a group fill itself. What was added or taken out by hand stays that way."""
+    listed = settle(overrides.get("groups"))
+    group = _find(listed, name)
+    if group["mood"]:
+        raise Refused("This group fills itself from Steam already.")
+    group["rules"] = _checked_rules(rules, listed, group)
+    _save(overrides, listed)
+
+
+def _filling(overrides, name):
+    listed = settle(overrides.get("groups"))
+    group = _find(listed, name)
+    if group["rules"] is None:
+        raise Refused("This group does not fill itself.")
+    return listed, group
+
+
+def stop(overrides, name, keep):
+    """Make it an ordinary group again, with the games of these ids in it."""
+    listed, group = _filling(overrides, name)
+    group["rules"] = None
+    _save(overrides, listed)
+    for game_id in keep:
+        if not isinstance(overrides.get(game_id), dict):
+            overrides[game_id] = {}
+        rule = overrides[game_id]
+        rule["own_groups"] = list(dict.fromkeys(_texts(rule.get("own_groups")) + [name]))
+    _in_every_rule(overrides, lambda names: [n for n in names if n != name], ("left_out",))
+
+
+def forget(overrides, name):
+    """Take back everything that was added or taken out by hand. Only the rules count then."""
+    _filling(overrides, name)   # any other group would lose all its games
+    _in_every_rule(overrides, lambda names: [n for n in names if n != name],
+                   ("own_groups", "left_out"))
 
 
 def rename(overrides, old, new):
@@ -155,6 +268,7 @@ def rename(overrides, old, new):
     group = _find(listed, old)
     new = _checked(new, listed, group)
     group["name"] = new
+    _in_other_groups(listed, lambda names: [new if n == old else n for n in names])
     _save(overrides, listed)
     _in_every_rule(overrides, lambda names: [new if n == old else n for n in names])
     return new
@@ -167,6 +281,7 @@ def delete(overrides, name):
     if group["mood"]:
         raise Refused("This group fills itself, so it can only be hidden.")
     listed.remove(group)
+    _in_other_groups(listed, lambda names: [n for n in names if n != name])
     _save(overrides, listed)
     _in_every_rule(overrides, lambda names: [n for n in names if n != name])
 
@@ -187,12 +302,19 @@ def order(overrides, names):
     _save(overrides, listed)
 
 
-def _in_every_rule(overrides, change):
+def _in_other_groups(listed, change):
+    """Apply `change` to the groups that groups take their games from."""
+    for group in listed:
+        if group["rules"] and "groups" in group["rules"]:
+            group["rules"]["groups"] = change(group["rules"]["groups"])
+
+
+def _in_every_rule(overrides, change, fields=("groups", "own_groups", "left_out")):
     """Apply `change` to the group names of every game, also of games that are not here now."""
     for game_id, rule in list(overrides.items()):
         if not isinstance(rule, dict):
             continue
-        for field in ("groups", "own_groups"):
+        for field in fields:
             if isinstance(rule.get(field), list):
                 rule[field] = change(rule[field])
         tidy(overrides, game_id)
@@ -207,6 +329,12 @@ def resolve(rule, moods, listed):
     names = {g["name"] for g in listed}
     return list(dict.fromkeys(_moods_of(rule, moods, named, names) + [
         n for n in _texts(rule.get("own_groups")) if n in names]))
+
+
+def left_out(rule, listed):
+    """The groups that fill themselves and must not have this game, whatever their rules say."""
+    filling = {g["name"] for g in listed if g["rules"] is not None}
+    return [n for n in dict.fromkeys(_texts(rule.get("left_out"))) if n in filling]
 
 
 def _texts(value):
@@ -232,7 +360,16 @@ def put(rule, moods, listed, chosen):
 
 
 def change(rule, moods, listed, add=(), remove=()):
-    """Put a game in some groups and take it out of others."""
+    """Put a game in some groups and take it out of others.
+
+    A group that fills itself would put a game back, so taking one out is remembered too, also
+    when it does not fit at the moment.
+    """
+    kept = [n for n in left_out(rule, listed) if n not in add]
+    kept += [n for n in dict.fromkeys(remove) if n not in kept and any(
+        g["name"] == n and g["rules"] is not None for g in listed)]
+    if kept or "left_out" in rule:
+        rule["left_out"] = kept
     before = resolve(rule, moods, listed)
     after = [n for n in before if n not in remove] + [n for n in add if n not in before]
     if after == before:
@@ -249,7 +386,8 @@ def tidy(overrides, game_id):
     rule = overrides.get(game_id)
     if not isinstance(rule, dict):
         return
-    if not rule.get("own_groups"):
-        rule.pop("own_groups", None)
+    for field in ("own_groups", "left_out"):
+        if not rule.get(field):
+            rule.pop(field, None)
     if not rule:
         overrides.pop(game_id)

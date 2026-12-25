@@ -37,8 +37,11 @@ export async function sounds() {
       new MouseEvent("mousemove", { clientX: 200 + i * 90, clientY: 300, bubbles: true }));
   }
   topView().goTo(shelves()[1].tiles[2]);
+  out.atFirst = made.length;
+  await until(() => made.length);   // in a quiet moment, and it stays off
+  await until(() => made[0].state === "suspended");
   await wait(100);
-  out.beforeAnyPress = [made.length, heard.length];
+  out.beforeAnyPress = [made.length, made[0].state, heard.length];
   press("End");
   await until(() => heard.length);
   out.firstPress = [made.length, heard.join()];
@@ -116,6 +119,19 @@ export async function sounds() {
   out.worksAgain = await during(async () => press("End"));
   out.audioMade = made.length;
   return out;
+}
+
+/** A press that comes before the quiet moment makes the audio itself, once. */
+export async function soundAtOnce() {
+  listen();
+  press("End");
+  const early = made.length;
+  await until(() => heard.length);
+  const first = [early, made.length, made[0].state];
+  await wait(2500);
+  press("Escape");
+  await until(() => heard.length > 1);
+  return { first, later: [made.length, made[0].state, heard.join()] };
 }
 
 /** The loudest moment of each sound and how long it can be heard, at the usual volume. */

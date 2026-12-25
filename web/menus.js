@@ -39,6 +39,13 @@ function sideMenu(view) {
   view.first = start && `menu:${start.key}`;
 }
 
+/** A value with a few answers, [value, words], changed with left and right or by pressing it. */
+export function choice(options, current, change) {
+  const i = Math.max(0, options.findIndex(([value]) => value === current));
+  const adjust = (step) => change(options[(i + step + options.length) % options.length][0]);
+  return { value: options[i][1], adjust, press: () => adjust(1) };
+}
+
 /**
  * The heading is a text, or a function when it can change while the menu is open.
  * rows(typed) returns [{ key, title, value, group or icon, ticked, press }] and runs again after

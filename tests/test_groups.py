@@ -60,7 +60,7 @@ class SettleTest(unittest.TestCase):
         self.assertEqual([g["colour"] for g in listed[:3]], [0, 2, 1])
 
 
-class ChangeTest(unittest.TestCase):
+class SavedCase(unittest.TestCase):
     def setUp(self):
         self.saved = {}
 
@@ -73,6 +73,8 @@ class ChangeTest(unittest.TestCase):
             action(self.saved, *args)
         self.assertEqual(json.dumps(self.saved), before)
 
+
+class ChangeTest(SavedCase):
     def of(self, game_id, moods):
         return groups.resolve(self.saved.get(game_id) or {}, moods,
                               groups.settle(self.saved.get("groups")))
@@ -158,6 +160,110 @@ class ChangeTest(unittest.TestCase):
         self.assertEqual(rule["groups"], ["Story", "Survival"])
         groups.change(rule, ["Story"], listed, remove=["Survival"])
         self.assertNotIn("groups", rule)
+
+
+class FillingTest(SavedCase):
+    """Groups that fill themselves: the rules, and what was added or taken out by hand."""
+
+    def rules(self, name):
+        return next(g["rules"] for g in groups.settle(self.saved.get("groups")) if g["name"] == name)
+
+    def test_rules_are_kept_in_one_order(self):
+        groups.make(self.saved, "Quick", {"size": "under5", "hours": "under2",
+                                          "groups": ["Survival", "Story", "Survival"]})
+        self.assertEqual(json.dumps(self.rules("Quick")), json.dumps(
+            {"groups": ["Survival", "Story"], "hours": "under2", "size": "under5"}))
+        groups.set_rules(self.saved, "Quick", {})
+        self.assertEqual(self.rules("Quick"), {})   # still a group that fills itself
+        self.assertIsNone(self.rules("Story"))
+
+    def test_rules_that_do_not_exist(self):
+        groups.make(self.saved, "Quick", {"hours": "none"})
+        for bad in (None, [], "x", {"hours": "bored"}, {"hours": ["none"]}, {"hours": None},
+                    {"store": "steam"}, {"groups": "Story"}, {"groups": ["Nope"]}, {"groups": [1]},
+                    {"groups": ["Quick"]}):
+            self.refused(groups.set_rules, "Quick", bad)
+        self.refused(groups.set_rules, "Story", {"hours": "none"})
+        self.refused(groups.set_rules, "Nope", {})
+        self.refused(groups.make, "Other", {"hours": "bored"})
+
+    def test_a_group_never_depends_on_itself(self):
+        groups.make(self.saved, "A")
+        groups.make(self.saved, "B", {"groups": ["A"]})
+        groups.make(self.saved, "C", {"groups": ["B", "Story"]})
+        self.refused(groups.set_rules, "A", {"groups": ["C"]})
+        self.refused(groups.set_rules, "A", {"groups": ["Story", "B"]})
+        groups.set_rules(self.saved, "A", {"groups": ["Story"]})
+
+    def test_a_circle_made_by_hand_is_opened(self):
+        listed = groups.settle([{"name": "A", "colour": 0, "rules": {"groups": ["B"]}},
+                                {"name": "B", "colour": 1, "rules": {"groups": ["C", "Story"]}},
+                                {"name": "C", "colour": 2, "rules": {"groups": ["A", "C"]}}])
+        by_name = {g["name"]: g for g in listed}
+        for name in "ABC":
+            for source in by_name[name]["rules"]["groups"]:
+                self.assertFalse(groups._leads_to(by_name, source, name), (name, source))
+        self.assertIn("Story", by_name["B"]["rules"]["groups"])
+
+    def test_mistakes_by_hand_never_make_a_group_take_more(self):
+        for bad in ("Story", None, 5, ["Nope"], ["Story", 3]):
+            listed = groups.settle([{"name": "A", "colour": 0,
+                                     "rules": {"groups": bad, "size": "over50", "x": 1}}])
+            self.assertEqual(listed[0]["rules"], {"groups": [], "size": "over50"}, bad)
+        self.assertEqual(groups.settle([{"name": "Story", "rules": {"size": "over50"}}])[0]["rules"], None)
+        self.assertEqual(groups.settle([{"name": "A", "rules": "x"}])[0]["rules"], None)
+
+    def test_renaming_and_deleting_a_source(self):
+        groups.make(self.saved, "Mine")
+        groups.make(self.saved, "Both", {"groups": ["Mine", "Story"], "size": "over50"})
+        groups.rename(self.saved, "Story", "Tales")
+        groups.rename(self.saved, "Mine", "Ours")
+        self.assertEqual(self.rules("Both")["groups"], ["Ours", "Tales"])
+        groups.set_rules(self.saved, "Both", {"groups": ["Ours"], "size": "over50"})
+        groups.delete(self.saved, "Ours")
+        self.assertEqual(self.rules("Both"), {"groups": [], "size": "over50"})   # and not every large game
+        groups.make(self.saved, "Ours")   # another group that happens to have the name
+        self.assertEqual(self.rules("Both")["groups"], [])
+
+    def change(self, game_id, **how):
+        rule = self.saved.setdefault(game_id, {})
+        groups.change(rule, ["Story"], groups.settle(self.saved.get("groups")), **how)
+        groups.tidy(self.saved, game_id)
+
+    def test_by_hand_is_remembered_both_ways(self):
+        groups.make(self.saved, "Quick", {"hours": "none"})
+        self.change("a", add=["Quick"])
+        self.assertEqual(self.saved["a"], {"own_groups": ["Quick"]})
+        self.change("a", remove=["Quick"])
+        self.assertEqual(self.saved["a"], {"left_out": ["Quick"]})
+        self.change("b", remove=["Quick"])   # it fits, so it was never added
+        self.assertEqual(self.saved["b"], {"left_out": ["Quick"]})
+        groups.rename(self.saved, "Quick", "Fast")
+        self.assertEqual(self.saved["b"], {"left_out": ["Fast"]})
+        self.change("b", add=["Fast"])
+        self.assertEqual(self.saved["b"], {"own_groups": ["Fast"]})
+        groups.forget(self.saved, "Fast")
+        self.assertEqual(set(self.saved), {"groups"})
+        self.change("a", remove=["Fast"])
+        groups.delete(self.saved, "Fast")
+        self.assertEqual(set(self.saved), {"groups"})
+
+    def test_nothing_is_left_out_of_an_ordinary_group(self):
+        groups.make(self.saved, "Mine")
+        self.change("a", remove=["Mine", "Story"])
+        self.assertEqual(self.saved["a"], {"groups": []})
+        self.refused(groups.forget, "Mine")   # it would lose all its games
+        self.refused(groups.stop, "Mine", ["a"])
+        self.refused(groups.forget, "Story")
+
+    def test_stopping_keeps_what_is_in_it(self):
+        groups.make(self.saved, "Quick", {"hours": "none"})
+        self.change("a", add=["Quick"])
+        self.change("b", remove=["Quick"])
+        groups.stop(self.saved, "Quick", ["a", "c"])
+        self.assertIsNone(self.rules("Quick"))
+        self.assertEqual({k: v for k, v in self.saved.items() if k != "groups"},
+                         {"a": {"own_groups": ["Quick"]}, "c": {"own_groups": ["Quick"]}})
 
 
 class ServerCase(DriveCase):
@@ -364,6 +470,48 @@ class RoutesTest(ServerCase):
         self.assertNotEqual(self.id("Alpha"), before)
         self.assertEqual(self.shown()[0]["Alpha"], (["Story", "Survival", "Mine"], True))
         self.assertEqual(self.statuses()["Alpha"], "dropped")
+
+    def test_a_group_that_fills_itself_survives_a_scan_and_a_move(self):
+        rules = {"groups": ["Story"], "hours": "none"}
+        self.ok("/api/groups", {"change": "make", "name": "Quick", "rules": rules})
+        self.ok("/api/games", {"ids": [self.id("Alpha")], "remove": ["Quick"]})
+        self.ok("/api/games", {"ids": [self.id("Beta")], "add": ["Quick"]})
+
+        def shown():
+            _, answer = self.ask("/api/games")
+            details = next(g for g in answer["group_details"] if g["name"] == "Quick")
+            return details["rules"], {g["name"]: (g["groups"], g["left_out"]) for g in answer["games"]}
+        want = (rules, {"Alpha": (["Story"], ["Quick"]), "Beta": (["Story", "Quick"], []),
+                        "Gamma": (["Story"], [])})
+        self.assertEqual(shown(), want)
+        self.ok("/api/override", {"id": self.id("Alpha"), "hidden": True})
+        self.ok("/api/override", {"id": self.id("Alpha"), "hidden": None})
+        self.assertEqual(shown(), want)
+        os.makedirs(os.path.join(self.tmp, "Elsewhere"))
+        os.rename(os.path.join(self.tmp, "Games", "Alpha"), os.path.join(self.tmp, "Elsewhere", "Alpha"))
+        self.patch(scan, "collect", lambda cfg, v: folders.scan(
+            {"scan_roots": ["T:\\Games", "T:\\Elsewhere"]}))
+        server.load_library(True)
+        self.assertEqual(shown(), want)
+
+        self.ok("/api/groups", {"change": "forget", "name": "Quick"})
+        self.assertEqual({out for _, (_, left) in shown()[1].items() for out in left}, set())
+        self.ok("/api/groups", {"change": "stop", "name": "Quick", "keep": [self.id("Gamma")]})
+        self.assertEqual(shown(), (None, {"Alpha": (["Story"], []), "Beta": (["Story"], []),
+                                          "Gamma": (["Story", "Quick"], [])}))
+
+    def test_rules_a_request_may_not_set(self):
+        self.ok("/api/groups", {"change": "make", "name": "Quick", "rules": {}})
+        before = self.saved()
+        for more in ({"change": "rules"}, {"change": "rules", "rules": {"hours": "bored"}},
+                     {"change": "rules", "rules": {"groups": ["Quick"]}}, {"change": "stop"},
+                     {"change": "stop", "keep": ["extra_games"]}, {"change": "stop", "keep": ["groups"]},
+                     {"change": "stop", "keep": "x"}, {"change": "stop", "keep": [1]},
+                     {"change": "make", "rules": {}}, {"change": "forget", "name": "Story"}):
+            status, answer = self.ask("/api/groups", {"name": "Quick", **more})
+            self.assertEqual(status, 400, more)
+            self.assertTrue(answer["error"])
+        self.assertEqual(self.saved(), before)
 
     def test_nothing_is_saved_over_a_file_with_a_mistake_in_it(self):
         alpha = self.id("Alpha")

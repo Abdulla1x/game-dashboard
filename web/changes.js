@@ -3,7 +3,7 @@
 
 import { ask, sentence } from "./ask.js";
 import { message } from "./bar.js";
-import { changeAnswer, detailsOf, library } from "./library.js";
+import { changeAnswer, detailsOf, fillsItself, library } from "./library.js";
 import { groupRenamed, libraryChanged } from "./navigate.js";
 
 let saving = 0;          // requests that are not answered yet
@@ -78,10 +78,14 @@ export async function changeGame(id, fields, shown = null) {
 const inOrder = (names) => [...names.filter((n) => detailsOf(n)?.mood),
   ...names.filter((n) => !detailsOf(n)?.mood)];
 
+const without = (names, group) => (names || []).filter((name) => name !== group);
+
+/** A group that fills itself would put a game back, so taking one out is remembered too. */
 export function putInGroup(ids, group, on) {
   const change = (game) => {
-    const others = (game.groups || []).filter((name) => name !== group);
-    return { groups: on ? inOrder([...others, group]) : others };
+    const [others, leftOut] = [without(game.groups, group), without(game.left_out, group)];
+    return { groups: on ? inOrder([...others, group]) : others,
+      left_out: !on && fillsItself(group) ? [...leftOut, group] : leftOut };
   };
   return showAndSave(editGames(ids, change), "/api/games", { ids, [on ? "add" : "remove"]: [group] });
 }
@@ -121,9 +125,12 @@ export async function startWork(name) {
 const editGroups = (change) => (answer) => (
   { ...answer, group_details: change(answer.group_details) });
 
-/** The server can refuse a name, so these two wait for it. Null means it was refused. */
-export async function makeGroup(name) {
-  const said = await save("/api/groups", { change: "make", name });
+const swap = (names, name, to) => (names || []).map((other) => (other === name ? to : other));
+
+/** The server can refuse a name, so these two wait for it. Null means it was refused. With rules
+    the group fills itself. */
+export async function makeGroup(name, rules = null) {
+  const said = await save("/api/groups", { change: "make", name, rules });
   if (said) show(editGroups(() => said.group_details));
   return said && said.name;
 }
@@ -135,7 +142,8 @@ export async function renameGroup(name, to) {
   show((answer) => ({
     ...answer, group_details: said.group_details,
     games: answer.games.map((game) => ({
-      ...game, groups: (game.groups || []).map((g) => (g === name ? said.name : g)),
+      ...game, groups: swap(game.groups, name, said.name),
+      left_out: swap(game.left_out, name, said.name),
     })),
   }));
   return said.name;
@@ -143,11 +151,39 @@ export async function renameGroup(name, to) {
 
 export function deleteGroup(name) {
   return showAndSave((answer) => ({
-    ...answer, group_details: answer.group_details.filter((g) => g.name !== name),
-    games: answer.games.map((game) => ({
-      ...game, groups: (game.groups || []).filter((g) => g !== name),
-    })),
+    ...answer, group_details: answer.group_details.filter((g) => g.name !== name)
+      .map((g) => (g.rules?.groups
+        ? { ...g, rules: { ...g.rules, groups: without(g.rules.groups, name) } } : g)),
+    games: answer.games.map((game) => ({ ...game, ...nowhere(game, name) })),
   }), "/api/groups", { change: "delete", name });
+}
+
+const nowhere = (game, group) => (
+  { groups: without(game.groups, group), left_out: without(game.left_out, group) });
+
+/** What a group fills itself by, all of it: { groups, hours, last, size, status }. */
+export function setRules(name, rules) {
+  return showAndSave(
+    editGroups((all) => all.map((g) => (g.name === name ? { ...g, rules } : g))),
+    "/api/groups", { change: "rules", name, rules });
+}
+
+/** From now on by hand only, starting with the games that are in it. */
+export function stopFilling(name) {
+  const keep = [...library.games, ...library.hidden].filter((g) => g.groups.includes(name)).map((g) => g.id);
+  return showAndSave((answer) => ({
+    ...answer, group_details: answer.group_details.map((g) => (g.name === name ? { ...g, rules: null } : g)),
+    games: answer.games.map((game) => ({ ...game, left_out: without(game.left_out, name),
+      groups: keep.includes(game.id) ? inOrder([...without(game.groups, name), name]) : without(game.groups, name),
+    })),
+  }), "/api/groups", { change: "stop", name, keep });
+}
+
+/** Only the rules count again. */
+export function forgetByHand(name) {
+  return showAndSave((answer) => ({
+    ...answer, games: answer.games.map((game) => ({ ...game, ...nowhere(game, name) })),
+  }), "/api/groups", { change: "forget", name });
 }
 
 export function hideGroup(name, hidden) {

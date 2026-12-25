@@ -14,8 +14,9 @@ import { dealAhead } from "./pick.js";
 import { all, hiddenGames, home, letters } from "./screens.js";
 import { folders, loadSettings, lookForFolders, settings } from "./settings-screens.js";
 import { choose as chooseSize, clamp, fit, size } from "./sizes.js";
-import { play, volumeChanged } from "./sounds.js";
+import { makeAhead, play, volumeChanged } from "./sounds.js";
 import { askStats, rehearseStats } from "./stats.js";
+import { showTheme } from "./themes.js";
 
 export const stage = document.getElementById("stage");
 const views = document.getElementById("views");
@@ -268,6 +269,15 @@ export function changeScreen(change) {
   fitWindow(true);
 }
 
+/** One theme for every screen this is shown on. */
+export function changeTheme(name) {
+  choices.theme = name;
+  saveChoices();
+  showTheme();
+  play("open");
+  topView().layOut();
+}
+
 export function changeHints(name) {
   choices.hints = name;
   saveChoices();
@@ -382,8 +392,10 @@ function prepareHidden() {
 }
 
 export function start() {
+  showTheme();
   fit(stage);
   homeView.refresh();
   showStack();
   stage.focus();
+  setTimeout(() => requestIdleCallback(makeAhead), 1500);   // after the other work ahead of time
 }
