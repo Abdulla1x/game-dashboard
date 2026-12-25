@@ -430,6 +430,11 @@ class PageCase(unittest.TestCase):
                 "--remote-debugging-port=0",   # or headless Chrome closes after one look
                 # Nothing is heard. A press made by a check does not count as one for Chrome.
                 "--mute-audio", "--autoplay-policy=no-user-gesture-required",
+                # A new profile sets up extensions and Google's services in its first seconds, and Chrome
+                # then drops a request of the page now and then.
+                "--disable-extensions", "--disable-component-extensions-with-background-pages",
+                "--disable-background-networking", "--disable-component-update", "--disable-sync",
+                "--disable-default-apps",
                 f"--window-size={width},{height}", f"--force-device-scale-factor={scale}",
                 f"--user-data-dir={profile}", *(flags or ["--force-prefers-no-reduced-motion"]),
                 f"http://127.0.0.1:{httpd.server_address[1]}/?{name}"]
