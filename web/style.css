@@ -81,7 +81,7 @@ img { display: block; }
 
 .view { position: absolute; inset: 0 0 var(--bar); overflow: hidden; contain: strict; }
 .view.off { content-visibility: hidden; visibility: hidden; pointer-events: none; }
-.view-home, .view-all, .view-settings, .view-group, .view-board, .view-search, .view-add, .view-edit, .view-hidden, .view-folders, .view-check, .view-space, .view-covers { mask: linear-gradient(0deg, #0000, #000 30px); }
+.view-home, .view-all, .view-settings, .view-group, .view-board, .view-search, .view-add, .view-edit, .view-hidden, .view-folders, .view-check, .view-space, .view-covers, .view-stats { mask: linear-gradient(0deg, #0000, #000 30px); }
 
 .world {
   position: absolute;
@@ -157,6 +157,7 @@ img { display: block; }
 }
 .heading .group-icon { align-self: center; }
 .heading.section { font-size: 34px; bottom: calc(100% + 18px); }
+.heading.section.apart { bottom: calc(100% + 30px); }
 [data-view="couch"] .heading { font-size: 38px; bottom: calc(100% + 18px); }
 [data-view="couch"] .heading.section { font-size: 32px; }
 .heading.large, [data-view="couch"] .heading.large { bottom: auto; top: 0; font-size: 72px; }
@@ -430,8 +431,8 @@ img { display: block; }
 .fan img {
   position: absolute;
   right: 8%;
-  top: 8%;
-  height: 44%;
+  top: 6%;
+  height: 34%;
   aspect-ratio: 2 / 3;
   object-fit: cover;
   transform-origin: 50% 130%;
@@ -514,6 +515,78 @@ img { display: block; }
   color: var(--action);
   font-size: 30px;
 }
+
+/* -- numbers and bars -------------------------------------------------------- */
+
+/* Two shades of one blue: time in which every game was counted, and time from before that. */
+#stage { --full: #9cc4ff; --partly: #5c7ab0; }
+
+.figures {
+  position: absolute;
+  left: var(--margin);
+  right: var(--margin);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 32px;
+}
+.figures dd, .figures dt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.figures dd { font-size: 56px; font-weight: 800; font-stretch: 112%; letter-spacing: -.02em; line-height: 1.15; }
+.figures dt { color: var(--quiet); }
+[data-view="couch"] .figures dd { font-size: 48px; }
+
+.half { position: absolute; inset: 0; --margin: 0px; }
+.legend {
+  position: absolute;
+  right: var(--margin);
+  bottom: calc(100% + 22px);
+  display: flex;
+  gap: 36px;
+  color: var(--quiet);
+  font-size: calc(26px * var(--read));
+}
+.legend span { display: flex; align-items: center; gap: 12px; }
+.legend i { width: 20px; height: 20px; border-radius: 5px; }
+.full { background: var(--full); }
+.partly { background: var(--partly); }
+.undated .full { background: var(--quiet); }
+
+.score .face {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 0 28px 0 10px;
+  background-color: #ffffff14;
+  font-size: calc(30px * var(--read));
+  white-space: nowrap;
+}
+.score img { flex: none; width: 44px; height: 66px; border-radius: 6px; object-fit: cover; }
+.score b { flex: 0 0 27%; overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
+.score u { flex: 0 0 calc(210px * var(--read)); font-weight: 600; text-align: end; text-decoration: none; font-variant-numeric: tabular-nums; }
+.score small { flex: 0 0 calc(180px * var(--read)); color: var(--quiet); font-size: calc(27px * var(--read)); text-align: end; font-variant-numeric: tabular-nums; }
+.score small:empty { display: none; }
+.score .lane { flex: 1; height: 20px; }
+.length { display: flex; gap: 4px; }
+.length i { flex: 1 0 0; min-width: 4px; min-height: 4px; border-radius: 6px; }
+.score .length { width: calc(var(--share) * 100%); min-width: 4px; height: 100%; }
+
+.bar .lane { position: absolute; left: 0; right: 0; top: calc(44px * var(--read)); bottom: calc(46px * var(--read)); }
+.bar .length {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  flex-direction: column;
+  width: min(48px, 64%);
+  height: calc(var(--share) * 100%);
+  transform: translateX(-50%);
+}
+.bar .length i { border-radius: 0; }
+.bar b + i:not([hidden]), .bar b + [hidden] + i { border-radius: 8px 8px 0 0; }
+.bar b, .bar small { position: absolute; left: 50%; transform: translateX(-50%); font-size: calc(26px * var(--read)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bar b { bottom: calc(100% + 8px); font-style: normal; font-weight: 600; }
+.bar small { bottom: 0; color: var(--quiet); }
+.bar.on small { color: var(--text); }
+/* Too many bars for a number on each. The heading says the selected one, too. */
+.bar.narrow:not(.on) b { display: none; }
 
 /* -- the menu at the side ---------------------------------------------------- */
 

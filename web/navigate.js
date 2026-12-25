@@ -15,6 +15,7 @@ import { all, hiddenGames, home, letters } from "./screens.js";
 import { folders, loadSettings, lookForFolders, settings } from "./settings-screens.js";
 import { choose as chooseSize, clamp, fit, size } from "./sizes.js";
 import { play, volumeChanged } from "./sounds.js";
+import { askStats } from "./stats.js";
 
 export const stage = document.getElementById("stage");
 const views = document.getElementById("views");
@@ -117,6 +118,15 @@ export function openAll() {
     allView.goTo(allView.first, { still: true });
     allView.columnX = null;
   }
+  open(allView);
+}
+
+/** All games with only one of its lists. Back goes to the screen it was opened from. */
+export function openList(group) {
+  if (isOpen(allView)) goHome();
+  allView.group = group;
+  allView.sort = "name";
+  allView.restart();
   open(allView);
 }
 
@@ -288,6 +298,14 @@ export function settingsChanged() {
     .forEach((view) => view.layOut());
 }
 
+/** What these screens show changed, and it is not in the library. */
+export function drawAgain(names) {
+  for (const view of stack.filter(({ name }) => names.includes(name))) {
+    if (view.el.classList.contains("off")) view.laidOut = "";   // when it is shown again
+    else view.layOut();
+  }
+}
+
 // -- when the window or the library changes -------------------------------
 
 const visibleViews = () => stack.filter((view) => !view.el.classList.contains("off"));
@@ -355,6 +373,7 @@ function prepareHidden() {
     }
     homeView.refresh();
     dealAhead();
+    askStats();
   }, { timeout: 1500 });
 }
 

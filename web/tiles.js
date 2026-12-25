@@ -70,6 +70,7 @@ function slices() {
 const ACTION_DRAWING = {
   all: slices,
   favourites: () => groupDrawing("favourites"),
+  stats: () => groupIcon("stats"),
   pick: () => `<i class="fan">${otherScenes().slice(3, 6)
     .map((g) => picture(g.cover)).join("")}</i>${groupIcon("pick")}`,
 };
@@ -113,9 +114,29 @@ const MAKE = {
   command: ({ main }) => element(`<div class="command ${main ? "main" : ""}"><div class="face">
     <i class="drawing"></i><b></b></div></div>`),
 
+  /** One game in a ranking. */
+  score: () => element(`<div class="score"><div class="face"><img alt="" decoding="async" draggable="false">
+    <b></b><i class="lane"><i class="length"><i class="partly"></i><i class="full"></i></i></i><u></u>
+    <small></small></div></div>`),
+
+  /** One bar of a chart, as wide as its place, so that it is easy to point at. */
+  bar: () => element(`<div class="bar"><i class="lane"><i class="length"><b></b><i class="full"></i>
+    <i class="partly"></i></i></i><small></small></div>`),
+
   button: ({ isKey }) => element(`<div class="button ${isKey ? "key" : ""}">
     <div class="face"></div></div>`),
 };
+
+/** The two parts of a bar: `share` of the longest one, and how much of it was only partly counted. */
+function setLength(el, { share, partly, undated }) {
+  el.style.setProperty("--share", share);
+  for (const [name, size] of [["partly", partly], ["full", 1 - partly]]) {
+    const part = el.querySelector(`.${name}`);
+    part.hidden = !share || !size;
+    part.style.flexGrow = size;
+  }
+  el.classList.toggle("undated", Boolean(undated));
+}
 
 const UPDATE = {
   cover(el, { game, named, noCaption, ticked, detail = "" }) {
@@ -195,6 +216,26 @@ const UPDATE = {
     setDrawing(drawing, icon || "");
     setText(name, title);
     setLabel(el, title);
+  },
+
+  score(el, { game, title, value, about, ...bar }) {
+    const [img, name, , played, line] = el.firstElementChild.children;
+    img.style.backgroundColor = game?.average || "";
+    img.style.visibility = game ? "" : "hidden";
+    setImage(img, game?.cover || "");
+    setText(name, title);
+    setLength(el, bar);
+    setText(played, value);
+    setText(line, about);
+    setLabel(el, [title, value, about].filter(Boolean).join(", "));
+  },
+
+  bar(el, { label, value, name, narrow, ...bar }) {
+    setText(el.querySelector("b"), value);
+    setText(el.lastElementChild, label);
+    el.classList.toggle("narrow", narrow);
+    setLength(el, bar);
+    setLabel(el, name);
   },
 
   button(el, { title, icon, dim }) {

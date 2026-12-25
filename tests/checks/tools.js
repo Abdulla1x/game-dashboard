@@ -16,6 +16,7 @@ import { openPick } from "/pick.js";
 import { showFilter } from "/screens.js";
 import { openSpace } from "/space.js";
 import { startGame } from "/start-game.js";
+import { askStats, openStats } from "/stats.js";
 import { askName, openSearch } from "/typing.js";
 
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -87,7 +88,6 @@ const more = (key) => {
 
 const gamePicked = "folder:T--8";
 
-/** Every screen there is, each opened from Home. */
 /** All games with only one of its lists. */
 export function showOnly(group) {
   topView().goTo("filter:show");
@@ -96,6 +96,7 @@ export function showOnly(group) {
   press("Enter");
 }
 
+/** Every screen there is, each opened from Home. */
 export const SCREENS = {
   home: () => goHome(),
   all: () => openAll(),
@@ -154,6 +155,24 @@ export const SCREENS = {
     goHome();
     openPick();
   },
+};
+
+const statsOf = (period) => async () => {
+  await askStats();
+  goHome();
+  openStats(period);
+};
+
+/** The screens of numbers, which need sessions. */
+export const STATS_SCREENS = {
+  stats: statsOf(),
+  "stats of a year": statsOf("2026"),
+  "every game of a year": () => { topView().goTo("stats:more"); press("Enter"); },
+  "stats of a month": statsOf("2026-12"),
+  "one day": () => { topView().goTo("bar:2026-12-27"); press("Enter"); },
+  "stats of a week": statsOf("7"),
+  "stats of all time": statsOf("all"),
+  period: () => { topView().goTo("stats:period"); press("Enter"); },
 };
 
 // -- the library, as the server would send it -----------------------------

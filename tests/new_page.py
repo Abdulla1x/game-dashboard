@@ -97,6 +97,57 @@ def with_others(games):
     return games + absent + tools
 
 
+TODAY = (2027, 1, 5)       # for the stats, whatever the day is
+HOUR = 3600
+
+
+def noon(*day):
+    return int(time.mktime((*day, 12, 0, 0, 0, 0, -1)))
+
+
+class Clock:
+    """The time module as playstats.py sees it."""
+    localtime = staticmethod(time.localtime)
+
+    @staticmethod
+    def time():
+        return noon(*TODAY)
+
+
+class Sessions:
+    """Instead of the tracker: a year of made-up sessions, most of them of a few games. They begin
+    on 10 March 2026. One is of a game that is gone, one of a launcher."""
+
+    def __init__(self):
+        self.recorded = {}
+        first, last = noon(2026, 3, 10), noon(*TODAY) - 20 * HOUR
+        day = 0
+        while first + day * 24 * HOUR < last:
+            for n in range(day % 4):   # nothing on every fourth day
+                i = (day * 7 + n * 3) % (6 if day % 3 else 41)
+                start = first + day * 24 * HOUR + (n * 4 - 3 + day % 5) * HOUR
+                self.add(f"folder:T--{i}", start, start + (1 + (day * 13 + n) % 9) * 1500)
+            day += 1
+        self.add("folder:T--7", noon(2026, 8, 14) + 9 * HOUR, noon(2026, 8, 14) + 16 * HOUR)
+        self.add("folder:T--gone", noon(2026, 12, 30), noon(2026, 12, 30) + 2 * HOUR)
+        self.add("folder:A--600", noon(2026, 12, 30), noon(2026, 12, 30) + 90 * HOUR)
+
+    def add(self, game_id, start, end):
+        entry = self.recorded.setdefault(game_id, {"total_seconds": 0, "sessions": []})
+        entry["sessions"].append({"start": start, "end": end})
+        entry["total_seconds"] += end - start
+        entry["last_played"] = end
+
+    def stats(self):
+        return dict(self.recorded)
+
+    def playing(self):
+        return {}
+
+    def watch(self, game):
+        pass
+
+
 def number(game_id):
     """Made-up games have a number at the end. One that a check adds counts as number 3."""
     end = game_id.rsplit("-", 1)[-1]
@@ -219,7 +270,7 @@ def fake_scan(count, others):
             games = [g for g in with_others(games)
                      if g["installed"] or server.config.load()["include_owned"]]
         overrides = server.config.read_json(server.config.OVERRIDES_JSON, {})
-        return {"schema": server.scan.SCHEMA, "generated": int(time.time()),
+        return {"schema": server.scan.SCHEMA, "generated": int(time.time() + Handler.clock),
                 "games": server.scan.apply_overrides(games, overrides)}
     return run
 
@@ -246,6 +297,7 @@ class Handler(server.Handler):
     done = result = None
     file = ""   # for a check that adds a program
     screen_width = 0
+    clock = 0   # seconds the clock of the page is put forward
 
     def do_GET(self):
         parsed = urlparse(self.path)
@@ -256,7 +308,15 @@ class Handler(server.Handler):
             # Headless browsers report a screen of their own invention.
             html = html.replace("<head>", f"""<head><script>
                 Object.defineProperty(screen, "width",
-                  {{ configurable: true, get: () => {self.screen_width} }});</script>""")
+                  {{ configurable: true, get: () => {self.screen_width} }});
+                {{
+                  const Real = Date;
+                  const now = () => Real.now() + {self.clock * 1000:.0f};
+                  window.Date = class extends Real {{
+                    constructor(...given) {{ super(...(given.length ? given : [now()])); }}
+                    static now() {{ return now(); }}
+                  }};
+                }}</script>""")
             html = html.replace("<html", f'<html data-file="{self.file}"', 1)
             html = html.replace("</body>",
                                 '<script type="module" src="/checks/run.js"></script></body>')
@@ -278,10 +338,11 @@ class Handler(server.Handler):
         return self._send(200, picture, "image/png", {"Cache-Control": "max-age=3600"})
 
 
-def serve(count, port=0, view=None, others=False):
+def serve(count, port=0, view=None, others=False, sessions=False):
     """(server, undo) with a made-up library. Nothing on this PC is read or changed: everything
     that is saved goes to a temporary folder. `view` is what was chosen in Settings before.
-    `others` adds games that are not installed, launchers and tools."""
+    `others` adds games that are not installed, launchers and tools. `sessions` adds a year of
+    playing, and then it is TODAY for the stats."""
     folder = tempfile.mkdtemp()
     if view:
         server.config.write_json(os.path.join(folder, "view.json"), view)
@@ -291,7 +352,7 @@ def serve(count, port=0, view=None, others=False):
     patches = [
         mock.patch.dict(server.STATE, {
             "library": {"games": games, "generated": 1}, "port": httpd.server_address[1],
-            "cfg": dict(server.config.DEFAULTS), "tracker": None, "groups": groups.settle(None),
+            "cfg": dict(server.config.DEFAULTS), "tracker": Sessions() if sessions else None, "groups": groups.settle(None),
             "scanning": False, "sizing": False, "detected": None}),
         mock.patch.object(server.config, "DATA_DIR", folder),
         mock.patch.object(server.config, "CONFIG_JSON", os.path.join(folder, "config.json")),
@@ -304,6 +365,7 @@ def serve(count, port=0, view=None, others=False):
         mock.patch.object(server.config, "OVERRIDES_JSON", os.path.join(folder, "overrides.json")),
         mock.patch.object(server.config, "LIBRARY_JSON", os.path.join(folder, "library.json")),
         mock.patch.object(server.steamhours, "read", lambda cfg: {}),
+        mock.patch.object(server.playstats, "time", Clock),
         # Nothing on this PC is ever started or opened by a check.
         mock.patch.object(server.launcher, "launch", start),
         mock.patch.object(server.launcher, "reveal", lambda game: None),
@@ -348,12 +410,12 @@ def serve(count, port=0, view=None, others=False):
 @unittest.skipUnless(BROWSER, "no Chrome or Edge here")
 class PageCase(unittest.TestCase):
     def check(self, name, screen=DESK, count=300, timeout=90, flags=(), view=None,
-              others=False):
+              others=False, sessions=False):
         """Run one check in the page and return what it sent back."""
         for made in (("cover", "scene", "wide", "logo") if not _pictures else ()):
             for i in range(8):
                 made_up_picture(made, i)
-        httpd, undo = serve(count, view=view, others=others)
+        httpd, undo = serve(count, view=view, others=others, sessions=sessions)
         self.addCleanup(undo)
         Handler.done, Handler.result = threading.Event(), None
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -362,6 +424,8 @@ class PageCase(unittest.TestCase):
 
         width, height, scale = screen
         Handler.screen_width = width
+        # The page writes the year of a date when it is another one, so the year has to stay.
+        Handler.clock = noon(*(TODAY if sessions else (2026, 12, 20))) - time.time()
         width, height = width + 16, height + 147   # Chrome's own frame, also when headless
         argv = [BROWSER, "--headless=new", "--disable-gpu", "--no-first-run",
                 "--remote-debugging-port=0",   # or headless Chrome closes after one look
@@ -384,6 +448,6 @@ class PageCase(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    httpd, _ = serve(300, 8799, others=True)
+    httpd, _ = serve(300, 8799, others=True, sessions=True)
     print("http://127.0.0.1:8799/")
     httpd.serve_forever()

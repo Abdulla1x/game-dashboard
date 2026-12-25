@@ -47,7 +47,7 @@ export function untidy() {
   }
   for (const face of document.querySelectorAll(
     ".filter .face, .row .face, .button .face, .panel h2, .field, .action b, .action p, " +
-    ".command .face, .facts h1 b, .facts dd, .view-start .text b, .picked b, .picked p")) {
+    ".command .face, .figures dd, .figures dt, .facts h1 b, .facts dd, .view-start .text b, .picked b, .picked p")) {
     if (!face.checkVisibility({ visibilityProperty: true })) continue;
     if (face.scrollWidth > face.clientWidth + 1 || face.scrollHeight > face.clientHeight + 1) {
       found.push(`cut off: ${face.textContent.trim().slice(0, 30)}`);
@@ -73,6 +73,17 @@ export function untidy() {
       found.push(`too wide: ${heading.textContent}`);
     }
   }
+  // The numbers of a chart, and what stands beside its heading.
+  const boxes = (selector) => [...document.querySelectorAll(`.view-stats:not(.off) ${selector}`)]
+    .filter((el) => el.textContent && el.checkVisibility({ visibilityProperty: true }))
+    .map((el) => ({ el, box: el.getBoundingClientRect() }));
+  for (const selector of [".bar b", ".bar small", ".heading, .view-stats .legend"]) {
+    const all = boxes(selector);
+    all.forEach(({ el, box }, i) => all.slice(i + 1).forEach(({ box: other }) => {
+      if (box.left < other.right && other.left < box.right && box.top < other.bottom
+          && other.top < box.bottom) found.push(`meets the next one: ${el.textContent.trim()}`);
+    }));
+  }
   const [hints, buttons] = ["hints", "buttons"].map((id) =>
     document.getElementById(id).getBoundingClientRect());
   const strip = document.getElementById("playing");
@@ -90,9 +101,9 @@ export function untidy() {
   return found;
 }
 
-export async function screens() {
+export async function screens(only) {
   const out = { view: size.layout.name, tiles: {}, problems: [] };
-  const list = { ...SCREENS, ...(library.absent.length ? OTHER_SCREENS : {}) };
+  const list = only || { ...SCREENS, ...(library.absent.length ? OTHER_SCREENS : {}) };
   for (const [name, open] of Object.entries(list)) {
     await open();
     await frames(3);
@@ -107,7 +118,7 @@ export async function screens() {
 }
 
 /** Every other tile and text size, one after the other. */
-export async function everySize() {
+export async function everySize(only) {
   const out = { view: size.layout.name, problems: [], perRow: {} };
   for (const text of ["normal", "large"]) {
     for (const tiles of ["small", "normal", "large"]) {
@@ -115,8 +126,8 @@ export async function everySize() {
       goHome();
       await frames(3);
       out.perRow[tiles] = size.layout.grid.columns;
-      if (tiles === "normal" && text === "normal") continue;   // that is what `screens` checks
-      out.problems.push(...(await screens()).problems.map((p) => `${tiles}, ${text}: ${p}`));
+      if (tiles === "normal" && text === "normal" && !only) continue;   // that is what `screens` checks
+      out.problems.push(...(await screens(only)).problems.map((p) => `${tiles}, ${text}: ${p}`));
     }
   }
   return out;

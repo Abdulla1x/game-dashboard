@@ -1,9 +1,9 @@
 // What is on each screen: which bands, which tiles, and what pressing one does.
 
 import { escaped } from "./html.js";
-import { DOWNLOAD, NEXT, PREVIOUS, STATUS_ICONS, WINDOW, groupIcon } from "./icons.js";
+import { CLOCK, DOWNLOAD, NEXT, PREVIOUS, STATUS_ICONS, WINDOW, groupIcon } from "./icons.js";
 import {
-  ABSENT, TOOLS, countOf, filterGroups, gamesOf, groupColour, groupName, hours, library, otherLists,
+  ABSENT, LYING, TOOLS, countOf, filterGroups, gamesOf, groupColour, groupName, hours, library, otherLists,
   recentGames, shelfGroups, sizeOf, sourceName, statusOf,
 } from "./library.js";
 import { openAddApp } from "./library-screens.js";
@@ -16,6 +16,7 @@ import {
 import { openAddGames } from "./group-screens.js";
 import { LARGE, chosen, clamp, size } from "./sizes.js";
 import { play } from "./sounds.js";
+import { openStats } from "./stats.js";
 
 const SHELF = 20;   // games on a shelf, before its "Open" tile
 
@@ -23,7 +24,7 @@ const SHELF = 20;   // games on a shelf, before its "Open" tile
 
 const small = (text) => (text === "" ? "" : `<small>${escaped(text)}</small>`);
 
-function heading(text, note, group = null, size = "") {
+export function heading(text, note, group = null, size = "") {
   let icon = "";
   if (group) {
     const [hue, strength] = groupColour(group);
@@ -41,7 +42,7 @@ export function title(view, text, note = "", group = null) {
   view.band(size.layout.top - 8, 0, { key: "title", html: heading(text, note, group, "large") });
 }
 
-function cover(view, band, prefix, game, x, width, options = {}) {
+export function cover(view, band, prefix, game, x, width, options = {}) {
   return view.add(band, `${prefix}:${game.id}`, "cover", x, width, {
     game, look: `${game.look} ${options.named} ${options.ticked} ${options.detail}`, press: () => openGame(game),
     ...options,
@@ -70,7 +71,7 @@ export function grid(view, games, top, more = () => ({}), twoLines = false) {
 
 // -- home -----------------------------------------------------------------
 
-/** The game to continue, the five before it, and three ways into the library. */
+/** The game to continue, the five before it, and four ways into the library. */
 function blocks(view) {
   const { layout, margin } = size;
   const { gap, continueWidth, continueHeight: [low, high] } = layout;
@@ -91,15 +92,16 @@ function blocks(view) {
   });
 
   const y = width * 1.5 + gap;
-  const widths = layout.actions || Array(3).fill((room - 2 * gap) / 3);
+  const widths = layout.actions;
   let x = left;
   [
     ["all", `${library.games.length}, A to Z`, () => openAll()],
     ["favourites", countOf(gamesOf("favourites").length), () => openGroup("favourites")],
     ["pick", pickFrom() === "all" ? "Surprise me" : `From ${sourceName(pickFrom())}`, openPick],
+    ["stats", "Hours", () => openStats()],
   ].forEach(([group, line, press], i) => {
     view.add(band, `action:${group}`, "action", x, widths[i], {
-      y, height: height - y, group, title: group === "pick" ? "Pick for me" : groupName(group),
+      y, height: height - y, group, title: { pick: "Pick for me", stats: "Stats" }[group] || groupName(group),
       line, press, look: `${library.version} ${line}`,
     });
     x += widths[i] + gap;
@@ -213,7 +215,7 @@ export function letters(view) {
   return first;
 }
 
-const LIST_ICONS = { [ABSENT]: DOWNLOAD, [TOOLS]: WINDOW };
+const LIST_ICONS = { [LYING]: CLOCK, [ABSENT]: DOWNLOAD, [TOOLS]: WINDOW };
 
 /** What All games shows: everything, one group, the games with one play status, or what is not an
     installed game. */
