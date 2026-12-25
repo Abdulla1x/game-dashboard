@@ -64,7 +64,7 @@ async function holdThroughUpdates() {
 
 export async function speed() {
   await wait(800);
-  const out = { view: size.layout.name, ms: {} };
+  const out = { view: size.layout.name, sizes: size.layout.sizes, ms: {} };
   const moves = ["ArrowDown", "ArrowRight", "ArrowRight", "ArrowLeft"];
   out.ms.move = await repeat(60, (i) => press(moves[i % 4]));
   out.ms["next group"] = await repeat(20, (i) => press(i % 4 === 3 ? "PageUp" : "PageDown"));

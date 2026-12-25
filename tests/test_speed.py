@@ -20,9 +20,11 @@ LIMITS = {"move": 8, "move in All games": 8, "next group": 16, "open All games":
 
 
 class SpeedTest(PageCase):
-    def measure(self, screen, view):
-        got = self.check("speed", screen)
-        print(f"\n{view}, slowest 5% in ms: {got['ms']}")
+    def measure(self, screen, view, tiles="normal", text="normal"):
+        chosen = {"screens": {str(screen[0] * screen[2]): {"tiles": tiles, "text": text}}}
+        got = self.check("speed", screen, view=chosen)
+        self.assertEqual(got["sizes"], f"{view} {tiles} {text}")
+        print(f"\n{got['sizes']}, slowest 5% in ms: {got['ms']}")
         self.assertEqual(got["view"], view)
         self.assertEqual(got["held"], {"updates": 10, "missed": 0, "steps": True, "stayed": True})
         if not os.environ.get("CI"):
@@ -34,6 +36,18 @@ class SpeedTest(PageCase):
 
     def test_the_couch_on_a_4k_screen(self):
         self.measure(COUCH_4K, "couch")
+
+    def test_the_desk_with_small_tiles(self):
+        self.measure(DESK, "desk", "small")
+
+    def test_the_couch_with_small_tiles(self):
+        self.measure(COUCH_4K, "couch", "small")
+
+    def test_the_desk_with_large_tiles_and_text(self):
+        self.measure(DESK, "desk", "large", "large")
+
+    def test_the_couch_with_large_tiles_and_text(self):
+        self.measure(COUCH_4K, "couch", "large", "large")
 
 
 if __name__ == "__main__":

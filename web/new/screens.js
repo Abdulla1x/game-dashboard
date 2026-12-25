@@ -3,18 +3,16 @@
 import { escaped } from "./html.js";
 import { NEXT, PREVIOUS, STATUS_ICONS, groupIcon } from "./icons.js";
 import {
-  countOf, filterGroups, gamesOf, groupColour, groupName, library, recentGames,
-  shelfGroups, shownGroups, sourceName, statusOf,
+  countOf, filterGroups, gamesOf, groupColour, groupName, hours, library, recentGames,
+  shelfGroups, sizeOf, sourceName, statusOf,
 } from "./library.js";
 import { openMenu } from "./menus.js";
 import { openPick, pickFrom } from "./pick.js";
 import {
-  back, changeHints, changeScreen, changeSound, openAll, openGame, openGroup, openHidden, sortAll,
-  toggleFullScreen,
+  back, openAll, openGame, openGroup,
 } from "./navigate.js";
-import { choices } from "./choices.js";
-import { openAddGames, openEditGroups } from "./group-screens.js";
-import { chosenView, clamp, size } from "./sizes.js";
+import { openAddGames } from "./group-screens.js";
+import { LARGE, chosen, clamp, size } from "./sizes.js";
 import { play } from "./sounds.js";
 
 const SHELF = 20;   // games on a shelf, before its "Open" tile
@@ -43,14 +41,19 @@ export function title(view, text, note = "", group = null) {
 
 function cover(view, band, prefix, game, x, width, options = {}) {
   return view.add(band, `${prefix}:${game.id}`, "cover", x, width, {
-    game, look: `${game.look} ${options.named} ${options.ticked}`, press: () => openGame(game),
+    game, look: `${game.look} ${options.named} ${options.ticked} ${options.detail}`, press: () => openGame(game),
     ...options,
   });
 }
 
-/** Rows of covers with their names. `more(game)` gives a tile something extra. */
-export function grid(view, games, top, more = () => ({})) {
-  const { columns, width, height, pitch, below } = size.layout.grid;
+const SECOND_LINE = 34;
+
+/** Rows of covers with their names. `more(game)` gives a tile something extra. A `detail` is a
+    second line under the name, which needs `twoLines`. */
+export function grid(view, games, top, more = () => ({}), twoLines = false) {
+  const { columns, width, height, pitch } = size.layout.grid;
+  const second = twoLines ? Math.round(SECOND_LINE * (chosen().text === "large" ? LARGE : 1)) : 0;
+  const below = size.layout.grid.below + second;
   let row;
   games.forEach((game, i) => {
     if (i % columns === 0) {
@@ -133,10 +136,21 @@ export function home(view) {
 
 // -- all games ------------------------------------------------------------
 
+const SORTS = [
+  { key: "name", title: "A to Z", by: (a, b) => a.place - b.place },
+  { key: "recent", title: "Recently played" },   // the order they are in already
+  { key: "hours", title: "Most played", by: (a, b) => b.seconds - a.seconds || a.place - b.place,
+    says: (game) => hours(game) || "Not played yet" },
+  { key: "size", title: "Largest", by: (a, b) => b.bytes - a.bytes || a.place - b.place,
+    says: (game) => sizeOf(game) || "Not measured" },
+];
+const sortOf = (view) => SORTS.find(({ key }) => key === view.sort);
+
 /** The games All games is showing, in its order. */
 export function listed(view) {
   const games = gamesOf(view.group || "all");
-  return view.recentFirst ? games : [...games].sort((a, b) => a.place - b.place);
+  const { by } = sortOf(view);
+  return by ? [...games].sort(by) : games;
 }
 
 export function all(view) {
@@ -151,18 +165,19 @@ export function all(view) {
   view.add(band, "filter:show", "filter", margin, show, {
     title: "Show", value: shown, look: shown, press: () => showFilter(view),
   });
-  const order = view.recentFirst ? "Recently played" : "A to Z";
+  const { title: order, says } = sortOf(view);
   view.add(band, "filter:sort", "filter", margin + show + layout.gap, sort, {
-    title: "Sort", value: order, look: order, press: () => sortAll(view),
+    title: "Sort", value: order, look: order, press: () => showSort(view),
   });
   view.first = games.length ? `grid:${games[0].id}` : "filter:show";
-  grid(view, games, top + layout.filter + 44);
+  grid(view, games, top + layout.filter + 44, says && ((game) => ({ detail: says(game) })),
+    Boolean(says));
 }
 
 /** The first game of each letter, for the letters beside the grid and for jumping. */
 export function letters(view) {
   const first = new Map();
-  if (view.recentFirst) return first;
+  if (view.sort !== "name") return first;
   for (const game of listed(view)) {
     if (!first.has(game.letter)) first.set(game.letter, `grid:${game.id}`);
   }
@@ -186,74 +201,23 @@ export function showFilter(about) {
   });
 }
 
+function showSort(about) {
+  openMenu("Sort", () => SORTS.map(({ key, title: name }) => ({
+    key, title: name, ticked: key === about.sort,
+    press: () => {
+      about.sort = key;
+      about.restart();
+      about.goTo("filter:sort", { still: true });   // to see what it did, and change it again
+      play("open");
+      back();
+    },
+  })));
+}
+
 /** Games that were hidden, to look at one and bring it back. */
 export function hiddenGames(view) {
   const games = library.hidden;
   title(view, "Hidden games", games.length ? countOf(games.length) : "None are hidden now");
   view.first = games.length ? `grid:${games[0].id}` : null;
   grid(view, games, size.layout.top + size.layout.title);
-}
-
-// -- settings -------------------------------------------------------------
-
-const SCREENS = [["auto", "Automatic"], ["desk", "Desk"], ["couch", "Couch"]];
-const HINTS = [["auto", "Automatic"], ["xbox", "Xbox"], ["playstation", "PlayStation"],
-  ["plain", "Plain"]];
-
-/** A value with a few answers, changed with left and right or by pressing it. */
-function choice(options, current, change) {
-  const i = Math.max(0, options.findIndex(([value]) => value === current));
-  const adjust = (step) => change(options[(i + step + options.length) % options.length][0]);
-  return { value: options[i][1], adjust, press: () => adjust(1) };
-}
-
-/** In steps of ten. Pressing it goes round, left and right stop at the ends. */
-function volume() {
-  const { volume: now, sound } = choices;
-  const set = (next) => changeSound({ volume: next });
-  return {
-    value: `${now}%`, dim: !sound,
-    adjust: (step) => set(clamp(now + step * 10, 10, 100)),
-    press: () => set(now >= 100 ? 10 : now + 10),
-  };
-}
-
-export function settings(view) {
-  const { layout, margin } = size;
-  title(view, "Settings");
-  const sections = [
-    ["Controller and screen", [
-      ["screen", "Screen", choice(SCREENS, chosenView(), changeScreen)],
-      ["hints", "Button hints", choice(HINTS, choices.hints, changeHints)],
-      ["full", "Full screen", {
-        value: document.fullscreenElement ? "On" : "Off", press: toggleFullScreen,
-      }],
-    ]],
-    ["Sound", [
-      ["sound", "Menu sounds", choice([[true, "On"], [false, "Off"]], choices.sound,
-        (sound) => changeSound({ sound }))],
-      ["volume", "Volume", volume()],
-    ]],
-    ["Library", [
-      ["groups", "Edit groups", {
-        value: `${shownGroups().length} shown`, press: () => openEditGroups(),
-      }],
-      ["hidden", "Hidden games", {
-        value: library.hidden.length ? String(library.hidden.length) : "None", press: openHidden,
-      }],
-    ]],
-  ];
-  let y = layout.top + layout.title + 54;
-  for (const [name, rows] of sections) {
-    const isFirst = name === sections[0][0];
-    rows.forEach(([key, text, row], i) => {
-      const band = view.band(y, layout.row, {
-        key: `setting ${key}`, toTop: isFirst, roomAbove: 180, roomBelow: 60, after: 60 });
-      if (i === 0) band.html = `<div class="heading section">${name}</div>`;
-      view.add(band, `setting:${key}`, "row", margin, layout.rows,
-        { title: text, look: `${text}${row.value}${row.dim}`, ...row });
-      y += layout.row + 8;
-    });
-    y += 92;
-  }
 }

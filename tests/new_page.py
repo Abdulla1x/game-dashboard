@@ -91,6 +91,28 @@ def picture_state(game, cfg):
     return state
 
 
+FOUND = [   # what looking for folders finds
+    {"path": path, "source": source, "game_count": n, "sampled": False, "already_configured": False}
+    for path, source, n in (("T:\\Games", "probe", 12), ("T:\\", "drive-root", 5),
+                            ("S:\\SteamLibrary\\steamapps\\common", "steam", 1))]
+scans = []        # the folders each scan was asked to look in
+
+
+def fake_scan(count):
+    """A scan that takes a moment. A folder that ends in "New" holds one more game."""
+    def run():
+        folders = server.config.load()["scan_roots"]
+        scans.append(folders)
+        time.sleep(0.5)
+        games = library(count)
+        if any(folder.endswith("New") for folder in folders):
+            games.append({**games[0], "id": "folder:T--9000", "name": "Found by scanning"})
+        overrides = server.config.read_json(server.config.OVERRIDES_JSON, {})
+        return {"schema": server.scan.SCHEMA, "generated": int(time.time()),
+                "games": server.scan.apply_overrides(games, overrides)}
+    return run
+
+
 _pictures = {}
 
 
@@ -142,16 +164,27 @@ class Handler(server.Handler):
         return self._send(200, picture, "image/png", {"Cache-Control": "max-age=3600"})
 
 
-def serve(count, port=0):
-    """(server, undo) with a made-up library. Nothing on this PC is read or changed: groups and
-    favourites are saved in a temporary folder."""
+def serve(count, port=0, view=None):
+    """(server, undo) with a made-up library. Nothing on this PC is read or changed: everything
+    that is saved goes to a temporary folder. `view` is what was chosen in Settings before."""
     folder = tempfile.mkdtemp()
+    if view:
+        server.config.write_json(os.path.join(folder, "view.json"), view)
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     httpd.handle_error = lambda *_: None   # the browser closing is not worth a page of errors
     patches = [
         mock.patch.dict(server.STATE, {
             "library": {"games": library(count), "generated": 1}, "port": httpd.server_address[1],
-            "cfg": dict(server.config.DEFAULTS), "tracker": None, "groups": groups.settle(None)}),
+            "cfg": dict(server.config.DEFAULTS), "tracker": None, "groups": groups.settle(None),
+            "scanning": False, "sizing": False, "detected": None}),
+        mock.patch.object(server.config, "DATA_DIR", folder),
+        mock.patch.object(server.config, "CONFIG_JSON", os.path.join(folder, "config.json")),
+        mock.patch.object(server.view, "VIEW_JSON", os.path.join(folder, "view.json")),
+        mock.patch.object(server.scan, "run", fake_scan(count)),
+        mock.patch.object(server.detect, "run", lambda cfg: {"candidates": FOUND}),
+        mock.patch.object(server, "_dir_size", lambda path: 5 * 2 ** 30),
+        mock.patch.object(server.art, "forget", lambda game_id: None),
+        mock.patch.object(server.pictures, "forget", lambda game_id: None),
         mock.patch.object(server.config, "OVERRIDES_JSON", os.path.join(folder, "overrides.json")),
         mock.patch.object(server.config, "LIBRARY_JSON", os.path.join(folder, "library.json")),
         mock.patch.object(server.steamhours, "read", lambda cfg: {}),
@@ -169,6 +202,7 @@ def serve(count, port=0):
     for patch in patches:
         patch.start()
     started.clear()
+    scans.clear()
 
     def undo():
         httpd.shutdown()
@@ -181,12 +215,12 @@ def serve(count, port=0):
 
 @unittest.skipUnless(BROWSER, "no Chrome or Edge here")
 class PageCase(unittest.TestCase):
-    def check(self, name, screen=DESK, count=300, timeout=90, flags=()):
+    def check(self, name, screen=DESK, count=300, timeout=90, flags=(), view=None):
         """Run one check in the page and return what it sent back."""
         for made in (("cover", "scene", "wide", "logo") if not _pictures else ()):
             for i in range(8):
                 made_up_picture(made, i)
-        httpd, undo = serve(count)
+        httpd, undo = serve(count, view=view)
         self.addCleanup(undo)
         Handler.done, Handler.result = threading.Event(), None
         threading.Thread(target=httpd.serve_forever, daemon=True).start()

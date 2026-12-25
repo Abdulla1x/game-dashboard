@@ -37,6 +37,54 @@ const COUCH = {
   pick: [400, 260, 290, 520],
 };
 
+// -- tile and text size -----------------------------------------------------
+
+export const SCREENS = [["auto", "Automatic"], ["desk", "Desk"], ["couch", "Couch"]];
+export const TILES = [["small", "Small"], ["normal", "Normal"], ["large", "Large"]];
+export const TEXTS = [["normal", "Normal"], ["large", "Large"]];
+
+const COLUMNS = { desk: { small: 11, large: 7 }, couch: { small: 9, large: 6 } };
+export const LARGE = 1.2;   // --read in style.css says the same
+
+/** More or fewer covers in the same width. Covers on a shelf keep step with those in a grid. */
+function withTiles(layout, tiles) {
+  const columns = COLUMNS[layout.name][tiles];
+  if (!columns) return layout;
+  const { grid, cover } = layout;
+  const gap = grid.pitch - grid.width;
+  const pitch = Math.floor((grid.columns * grid.pitch) / columns);
+  const width = pitch - gap;
+  const wide = Math.round((cover.width * width) / grid.width);
+  return { ...layout,
+    grid: { ...grid, columns, pitch, width, height: Math.round(width * 1.5) },
+    cover: { ...cover, width: wide, height: Math.round(wide * 1.5) } };
+}
+
+/** Room for larger text: higher rows and a higher bar, and wider buttons. */
+function withText(layout, text) {
+  if (text !== "large") return layout;
+  const { grid, shelf, board, bar, row, filter, caption } = layout;
+  const wider = (widths, by) => widths.map((width) => Math.round(width * by));
+  return { ...layout,
+    bar: bar + 12, row: row + 14, filter: filter + 12, caption: caption + 8,
+    panel: layout.panel + 140, find: Math.round(layout.find * 1.1),
+    grid: { ...grid, below: grid.below + 8 }, shelf: { ...shelf, after: shelf.after + 8 },
+    board: { ...board, least: board.least + 12, twoLines: board.twoLines + 12 },
+    filters: wider(layout.filters, 1.15), buttons: wider(layout.buttons, LARGE),
+    editing: wider(layout.editing, LARGE), start: Math.round(layout.start * 1.15),
+    pick: wider(layout.pick, 1.12) };
+}
+
+let made = { key: "", layout: null };
+function layoutOf(name, tiles, text) {
+  const key = `${name} ${tiles} ${text}`;
+  if (made.key !== key) {
+    made = { key, layout: withText(withTiles(name === "couch" ? COUCH : DESK, tiles), text) };
+    made.layout = { ...made.layout, sizes: key };
+  }
+  return made.layout;
+}
+
 /** The current fit, in layout pixels. `height` stops at the bottom bar. */
 export const size = { layout: DESK, width: 2560, height: 1348, margin: 96, scale: 1 };
 
@@ -45,12 +93,12 @@ export const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 /** This screen's width in real pixels. Display scaling can put it a pixel or two out. */
 export const screenWidth = () => Math.round((screen.width * devicePixelRatio) / 20) * 20;
 
-/** "auto" until something was chosen for this screen size. */
-export const chosenView = () => choices.screens[screenWidth()] || "auto";
+/** What was chosen for this screen size: its view, tiles and text. */
+export const chosen = () => (
+  { view: "auto", tiles: "normal", text: "normal", ...choices.screens[screenWidth()] });
 
-export function chooseView(name) {
-  if (name === "auto") delete choices.screens[screenWidth()];
-  else choices.screens[screenWidth()] = name;
+export function choose(change) {
+  choices.screens = { ...choices.screens, [screenWidth()]: { ...chosen(), ...change } };
 }
 
 /** Fit the layout to the window. Returns whether anything changed. */
@@ -59,9 +107,8 @@ export function fit(stage) {
   const real = screenWidth();
   // 1080p and 4K are taken for a TV. A 4K monitor looks the same from here, hence the choice.
   const automatic = real <= 1920 || real >= 3840 ? "couch" : "desk";
-  const view = chosenView() === "auto" ? automatic : chosenView();
-
-  const layout = view === "couch" ? COUCH : DESK;
+  const { view, tiles, text } = chosen();
+  const layout = layoutOf(view === "auto" ? automatic : view, tiles, text);
   const scale = Math.min(innerWidth / layout.width, innerHeight / layout.leastHeight);
   const width = Math.round(innerWidth / scale);
   const full = Math.round(innerHeight / scale);
@@ -72,9 +119,12 @@ export function fit(stage) {
   stage.style.height = `${full}px`;
   stage.style.transform = `scale(${scale})`;
   stage.style.setProperty("--margin", `${margin}px`);
+  stage.style.setProperty("--bar", `${layout.bar}px`);
+  stage.style.setProperty("--filter", `${layout.filter}px`);
   stage.dataset.view = layout.name;
+  Object.assign(stage.dataset, { text, tiles });
   return geometry() !== before;
 }
 
 /** Changes whenever everything has to be laid out again. */
-export const geometry = () => `${size.layout.name} ${size.width} ${size.height}`;
+export const geometry = () => `${size.layout.sizes} ${size.width} ${size.height}`;

@@ -34,6 +34,7 @@ import playtime
 import scan
 import steamhours
 import storeinfo
+import view
 import winpath
 from scanners import shortcuts as shortcut_scanner
 
@@ -946,6 +947,9 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/settings":
             return self._send(200, settings_payload())
 
+        if route == "/api/view":
+            return self._send(200, view.load())
+
         if route == "/api/detect":
             return self._detect(query.get("refresh", [""])[0] == "1")
 
@@ -967,7 +971,7 @@ class Handler(BaseHTTPRequestHandler):
             return None
         try:
             return self._post(posixpath.normpath(urlparse(self.path).path), self._body_json())
-        except (Invalid, groups.Refused) as exc:
+        except (Invalid, groups.Refused, view.Refused) as exc:
             return self._send(400, {"error": str(exc)})
 
     def _post(self, route, payload):
@@ -993,6 +997,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._apps_remove(payload)
         if route == "/api/settings":
             return self._settings(payload)
+        if route == "/api/view":
+            return self._send(200, {"ok": True, "view": view.change(payload)})
         if route == "/api/picture":
             return self._keep_picture(payload)
         return self._send(404, {"error": "unknown endpoint"})

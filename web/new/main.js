@@ -2,6 +2,7 @@
 
 import { message } from "./bar.js";
 import { onLost, watchChanges } from "./changes.js";
+import { onNotSaved } from "./choices.js";
 import { onHold } from "./input.js";
 import { takeAnswer, takePictures } from "./library.js";
 import { fitWindow, libraryChanged, start, timePassed } from "./navigate.js";
@@ -29,6 +30,7 @@ const work = preparePictures({
 });
 onHold((held) => work.hold(held));
 onLost(() => update());
+onNotSaved((problem) => message(`${problem.replace(/\.$/, "")}, so that was not saved.`));
 
 function prepare(games) {
   const due = games.filter((g) => g.pictures?.todo?.length).map((game) => {

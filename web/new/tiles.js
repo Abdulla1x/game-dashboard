@@ -118,7 +118,7 @@ const MAKE = {
 };
 
 const UPDATE = {
-  cover(el, { game, named, noCaption, ticked }) {
+  cover(el, { game, named, noCaption, ticked, detail = "" }) {
     const [face, , caption] = el.children;
     face.style.backgroundColor = game.average;
     setImage(face.firstElementChild, game.cover);
@@ -132,9 +132,10 @@ const UPDATE = {
       el.classList.toggle("ticked", ticked);
     }
     setText(caption.children[0], game.name);
-    setText(caption.children[1], named ? "" : playedLine(game));
+    setText(caption.children[1], named ? detail : playedLine(game));
+    el.classList.toggle("detailed", Boolean(detail));
     const state = ticked === undefined ? favouriteToo(game) : ticked ? ", chosen" : ", not chosen";
-    setLabel(el, `${game.name}, ${playedLine(game)}${state}`);
+    setLabel(el, `${game.name}, ${detail || playedLine(game)}${state}`);
   },
 
   continue(el, { game }) {

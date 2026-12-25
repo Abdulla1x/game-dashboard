@@ -187,6 +187,7 @@ export async function pickingFrom() {
   out.startsOnPlay = at();
   goHome();
   out.tile = line();
+  await wait(500);   // it is saved a moment later
   const again = await import("/new/choices.js?again");
   out.remembered = again.choices.pickFrom;
   return out;

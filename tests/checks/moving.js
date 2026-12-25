@@ -1,13 +1,13 @@
 // Moving around: with every input, on every screen, and while the library changes.
 
-import { choices } from "/new/choices.js";
+import { choices, saveChoices } from "/new/choices.js";
 import { tileOf } from "/new/engine.js";
 import { gamesOf, library, shelfGroups } from "/new/library.js";
 import { back, changeScreen, goHome, openAll, topView } from "/new/navigate.js";
-import { listed } from "/new/screens.js";
+import { letters, listed } from "/new/screens.js";
 import { screenWidth, size } from "/new/sizes.js";
 import {
-  DUALSENSE, SCREENS, change, frames, keyDown, keyUp, plugIn, press, push, set, shelves, unplug, wait,
+  DUALSENSE, SCREENS, change, frames, keyDown, keyUp, plugIn, press, push, set, shelves, unplug, until, wait,
 } from "./tools.js";
 
 const DIRECTIONS = ["left", "right", "up", "down"];
@@ -99,15 +99,71 @@ export async function screens() {
   return out;
 }
 
+/** Every other tile and text size, one after the other. */
+export async function everySize() {
+  const out = { view: size.layout.name, problems: [], perRow: {} };
+  for (const text of ["normal", "large"]) {
+    for (const tiles of ["small", "normal", "large"]) {
+      changeScreen({ tiles, text });
+      goHome();
+      await frames(3);
+      out.perRow[tiles] = size.layout.grid.columns;
+      if (tiles === "normal" && text === "normal") continue;   // that is what `screens` checks
+      out.problems.push(...(await screens()).problems.map((p) => `${tiles}, ${text}: ${p}`));
+    }
+  }
+  return out;
+}
+
+export async function everySizeWhilePlaying() {
+  await playThree();
+  return everySize();
+}
+
+/** All games in each order. */
+export async function sorting() {
+  const out = {};
+  openAll();
+  const view = topView();
+  const sortBy = (key) => {
+    view.goTo("filter:sort");
+    press("Enter");
+    topView().goTo(`menu:${key}`);
+    press("Enter");
+  };
+  const value = () => view.tiles.get("filter:sort").value;
+  const falls = (what) => listed(view).every((g, i, all) => !i || all[i - 1][what] >= g[what]);
+  const line = (i) => {
+    view.goTo(`grid:${listed(view)[i].id}`);
+    return view.selected.el.querySelector(".caption small").textContent;
+  };
+  sortBy("hours");
+  await frames(2);
+  out.hours = [value(), falls("seconds"), line(0), document.querySelector(".letters").children.length];
+  out.staysOnTheButton = (sortBy("size"), view.selected.key);
+  out.size = [value(), falls("bytes"), line(0)];
+  const at = view.selected.key;
+  press("PageDown");
+  out.noLettersToJump = view.selected.key === at;
+  out.fits = untidy();
+  press("Escape");
+  press("End");
+  await frames(2);
+  out.again = [value(), listed(view)[0].place, line(0), letters(view).size > 5];
+  return out;
+}
+
 /** The same with games running, one of them with a long name. */
 export async function screensWhilePlaying() {
-  await change((games) => [6, 5, 8].forEach((i, place) => {
-    const game = games.find((g) => g.id === `folder:T--${i}`);
-    game.playing_since = Date.now() / 1000 - 50_000 + place;
-    if (i === 8) game.name = "The Extraordinarily Long Chronicle of a Game: Definitive Edition";
-  }));
+  await playThree();
   return screens();
 }
+
+const playThree = () => change((games) => [6, 5, 8].forEach((i, place) => {
+  const game = games.find((g) => g.id === `folder:T--${i}`);
+  game.playing_since = Date.now() / 1000 - 50_000 + place;
+  if (i === 8) game.name = "The Extraordinarily Long Chronicle of a Game: Definitive Edition";
+}));
 
 export async function goingBack() {
   const out = {};
@@ -143,6 +199,8 @@ export async function goingBack() {
   press("Enter");
   out.allAgain = topView().name === "all" && listed(topView()).length === library.games.length;
   topView().goTo("filter:sort");
+  press("Enter");
+  topView().goTo("menu:recent");
   press("Enter");
   out.recentFirst = listed(topView())[0].id === gamesOf("all")[0].id;
   press("Escape");
@@ -401,9 +459,11 @@ export async function updates() {
 
 export async function choosingTheView() {
   const out = { automatic: size.layout.name, screen: screenWidth() };
-  changeScreen("couch");
+  changeScreen({ view: "couch" });
   out.chosen = size.layout.name;
-  out.saved = JSON.parse(localStorage.getItem("game-dashboard")).screens;
+  const onServer = async () => (await (await fetch("/api/view")).json()).view;
+  await wait(600);
+  out.saved = (await onServer()).screens;
   // A visit later, the page reads the choice again.
   const later = await import("/new/choices.js?later");
   out.remembered = later.choices.screens;
@@ -411,7 +471,45 @@ export async function choosingTheView() {
   Object.defineProperty(screen, "width", { configurable: true, get: () => 2000 });
   dispatchEvent(new Event("resize"));
   out.onAnotherScreen = size.layout.name;
+  changeScreen({ tiles: "large" });
+  await wait(600);
+  out.both = (await onServer()).screens;
   choices.screens = {};
+  saveChoices();
+  await wait(600);
+  out.cleared = (await onServer()).screens;
   back();
+  return out;
+}
+
+/** Settings the browser kept before the server did are taken over once. */
+export async function takingOver() {
+  const out = {};
+  const KEY = "game-dashboard";
+  const onServer = async () => (await fetch("/api/view")).json();
+  const visit = async (n) => (await import(`/new/choices.js?visit${n}`)).choices;
+  const brief = ({ screens, hints, sound, volume, pickFrom }) => [screens, hints, sound, volume, pickFrom];
+  localStorage.setItem(KEY, JSON.stringify({
+    screens: { 3840: "desk" }, hints: "xbox", sound: false, volume: 30, pickFrom: "Survival" }));
+  out.nothingYet = (await onServer()).saved;
+  out.taken = brief(await visit(1));
+  out.server = (await onServer()).view;
+  out.browser = localStorage.getItem(KEY);
+
+  // From now on the server's count, whatever another browser still has.
+  localStorage.setItem(KEY, JSON.stringify({ volume: 90 }));
+  out.serverCounts = (await visit(2)).volume;
+
+  // A dashboard that was not restarted yet does not keep them: then the browser does.
+  localStorage.setItem(KEY, JSON.stringify({ screens: { 2560: "couch" }, volume: 80 }));
+  const real = window.fetch;
+  window.fetch = async () => new Response('{"error": "unknown endpoint"}', { status: 404 });
+  const old = await import("/new/choices.js?visit3");
+  old.choices.volume = 70;
+  old.saveChoices();
+  await wait(400);
+  window.fetch = real;
+  out.without = [old.choices.screens, JSON.parse(localStorage.getItem(KEY)).volume,
+    (await onServer()).view.volume];
   return out;
 }
