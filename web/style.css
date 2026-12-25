@@ -384,6 +384,12 @@ img { display: block; }
   background: linear-gradient(90deg, oklch(.33 var(--strength) var(--hue)) 36%,
     oklch(.33 var(--strength) var(--hue) / .8) 62%, #0000 88%);
 }
+.action .melt {   /* long names reach the part where the picture shows, which can be white */
+  background:
+    linear-gradient(90deg, oklch(.33 var(--strength) var(--hue)) 36%,
+      oklch(.33 var(--strength) var(--hue) / .8) 62%, #0000 88%),
+    linear-gradient(0deg, oklch(.2 calc(var(--strength) * .5) var(--hue) / .8) 48%, #0000 88%);
+}
 [data-view="couch"] .action .face { padding: 16px 20px 18px; }
 [data-view="couch"] .action b { font-size: 34px; }
 [data-view="couch"] .action p { margin-top: 4px; font-size: calc(26px * var(--read)); -webkit-line-clamp: 2; }
@@ -407,9 +413,9 @@ img { display: block; }
 .group .melt {
   background:
     linear-gradient(90deg, oklch(.36 var(--strength) var(--hue)) 18%,
-      oklch(.36 var(--strength) var(--hue) / .86) 38%, oklch(.36 var(--strength) var(--hue) / .3) 72%,
+      oklch(.36 var(--strength) var(--hue) / .86) 38%, oklch(.36 var(--strength) var(--hue) / .45) 72%,
       oklch(.36 var(--strength) var(--hue) / .12)),
-    linear-gradient(0deg, oklch(.2 calc(var(--strength) * .5) var(--hue) / .75), #0000 62%);
+    linear-gradient(0deg, oklch(.2 calc(var(--strength) * .5) var(--hue) / .75) 25%, #0000 75%);
 }
 .group.plain .face { border: 3px dashed var(--line); background: #ffffff12; box-shadow: none; }
 .group.plain .drawing > .icon { left: 23px; top: 19px; color: var(--quiet); }
