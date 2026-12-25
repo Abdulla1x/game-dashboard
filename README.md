@@ -150,7 +150,9 @@ only spelling, short forms and edition words may differ. An exact match also cor
 name (`FallGuys` → Fall Guys). A probable one, such as a one-letter typo, only supplies the
 cover and is flagged for you to confirm.
 
-Groups come from Steam's store tags, strongest first, two per game at most.
+Groups come from Steam's store tags, strongest first, two per game at most. By hand a game can
+be in as many as you like. On the new page at `/new` you can mark favourites, make your own groups,
+and rename, reorder or hide any group. A renamed mood keeps finding its games.
 
 **⚙ Settings → Review names, covers and groups** lists every installed game with what was
 worked out, the doubtful ones first, and saves each correction as you make it.
@@ -229,7 +231,9 @@ and cover art survive. Removing an entry and adding it again under the same name
 playtime back.
 
 `type` is `game`, `launcher` or `tool`. `groups` replaces the automatic groups, and an empty
-list means none.
+list means none. `own_groups` lists the groups you made that a game is in, and `favourite` is
+`true` for a favourite. The reserved key `groups` beside `extra_games` holds the groups themselves:
+their order, names and which are hidden. It is easier to change those on the page.
 
 `"logo": false` shows a game's name as text on the new page, for a logo that is wrong.
 
@@ -315,7 +319,7 @@ scanners/       steam, epic, xbox, riot, folders, shortcuts, owned_steam, owned_
 exefind.py      the executable heuristic
 titles.py       decides whether two titles are the same game
 storeinfo.py    what Steam knows: app ID, title, cover address, tags
-groups.py       the mood groups, and which tags lead to them
+groups.py       moods, which tags lead to them, and your own groups
 art.py          cover art resolution
 pictures.py     originals for the new page's pictures, and checks on the prepared ones
 msstore.py      cover and wide art from the Microsoft Store

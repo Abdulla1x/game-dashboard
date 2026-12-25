@@ -2,9 +2,11 @@
 
 import { clearHeld } from "./input.js";
 import { drawBar, message } from "./bar.js";
+import { setFavourite } from "./changes.js";
 import { choices, saveChoices } from "./choices.js";
 import { View } from "./engine.js";
-import { library } from "./library.js";
+import { board, groupPage } from "./group-screens.js";
+import { detailsOf, library, shownGroups } from "./library.js";
 import { MENU_FRAME, all, filterMenu, home, letters, settings } from "./screens.js";
 import { chooseView, clamp, fit, size } from "./sizes.js";
 
@@ -13,9 +15,10 @@ export const stage = document.getElementById("stage");
 const views = document.getElementById("views");
 const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-// Home and All games are kept when hidden, so going back only shows them again.
+// These are kept when hidden, so going back only shows them again.
 const homeView = new View("home", home, { kept: true });
 const allView = new View("all", all, { kept: true });
+const boardView = new View("board", board, { kept: true });
 const stack = [homeView];
 
 export const topView = () => stack.at(-1);
@@ -37,7 +40,7 @@ function showStack() {
   drawBar();
 }
 
-function open(view) {
+export function open(view) {
   stack.push(view);
   view.refresh();
   view.still();
@@ -45,6 +48,7 @@ function open(view) {
 }
 
 function close(view) {
+  view.onClose?.();
   if (!view.kept) view.el.remove();
 }
 
@@ -63,13 +67,13 @@ export function goHome() {
   showStack();
 }
 
-/** All games from the top, or only the games of one group. */
-export function openAll(group = null) {
-  if (topView() === allView && !group && !allView.group) return;
+/** All games, from the top. */
+export function openAll() {
+  if (topView() === allView && !allView.group) return;
   goHome();
   if (!library.games.length) return;
-  const changed = allView.group !== group || allView.recentFirst;
-  allView.group = group;
+  const changed = allView.group || allView.recentFirst;
+  allView.group = null;
   allView.recentFirst = false;
   if (changed) allView.restart();
   else {
@@ -79,6 +83,39 @@ export function openAll(group = null) {
     allView.columnX = null;
   }
   open(allView);
+}
+
+/** The page of one group, or "favourites". */
+export function openGroup(group) {
+  const view = new View("group", groupPage);
+  view.group = group;
+  open(view);
+}
+
+/** Back from here goes to Home, not to the board. */
+export function openGroupFromBoard(group) {
+  goHome();
+  openGroup(group);
+}
+
+/** The board, on the group you are in. The same button closes it. */
+export function openBoard() {
+  if (topView() === boardView) {
+    back();
+    return;
+  }
+  while (topView().overlay) back();
+  const here = topView().group || topView().selected?.band.group;
+  if (stack.includes(boardView)) {
+    while (topView() !== boardView) close(stack.pop());
+    boardView.refresh();
+    showStack();
+    return;
+  }
+  boardView.refresh();
+  boardView.still();
+  if (!boardView.goTo(`group:${here}`, { still: true })) boardView.goTo(boardView.first, { still: true });
+  open(boardView);
 }
 
 export function sortAll(view) {
@@ -107,9 +144,18 @@ export function openSettings() {
   open(new View("settings", settings));
 }
 
-/** Next or previous group on Home, next or previous letter in All games. */
+/** Next or previous group on Home and on a group's page, letter in All games. */
 export function jump(step) {
   const view = topView();
+  if (view.name === "group") {
+    const groups = ["favourites", ...shownGroups()];
+    const at = groups.indexOf(view.group);   // -1 for a hidden one
+    const to = at < 0 && step < 0 ? -1 : at + step;
+    view.group = groups[(to + groups.length) % groups.length];
+    view.restart();
+    showStack();
+    return;
+  }
   const { selected } = view;
   if (!selected) return;
   if (view === homeView) {
@@ -134,6 +180,13 @@ export function goToLetter(key) {
 
 export function choose() {
   topView().selected?.press?.();
+}
+
+export function toggleFavourite() {
+  const game = topView().selected?.game;
+  if (!game) return;
+  setFavourite([game.id], !game.favourite);
+  message(game.favourite ? "Removed from favourites" : "Added to favourites");
 }
 
 // -- what later sessions build --------------------------------------------
@@ -180,8 +233,25 @@ export function fitWindow(always = false) {
   drawBar();
 }
 
+/** Screens of a renamed group stay open. Call this before the library changes. */
+export function groupRenamed(name, to) {
+  for (const view of [...stack, allView]) if (view.group === name) view.group = to;
+}
+
+/** Close the pages of groups that do not exist any more. */
+function closeGone() {
+  const top = topView();
+  for (const view of stack.slice(1)) {
+    if (view === allView || !view.group || view.group === "favourites" || detailsOf(view.group)) continue;
+    stack.splice(stack.indexOf(view), 1);
+    close(view);
+  }
+  if (topView() !== top) showStack();
+}
+
 /** Lay out again after the library changed. Hidden screens follow when there is time. */
 export function libraryChanged() {
+  closeGone();
   visibleViews().forEach((view) => view.refresh());
   drawBar();
   prepareHidden();
@@ -192,11 +262,13 @@ function prepareHidden() {
   cancelIdleCallback(waiting);
   waiting = requestIdleCallback(() => {
     if (!library.games.length) return;
-    if (!allView.el.parentNode) {
-      allView.el.classList.add("off");
-      views.prepend(allView.el);
+    for (const view of [allView, boardView]) {
+      if (!view.el.parentNode) {
+        view.el.classList.add("off");
+        views.prepend(view.el);
+      }
+      view.refresh();
     }
-    allView.refresh();
     homeView.refresh();
   }, { timeout: 1500 });
 }

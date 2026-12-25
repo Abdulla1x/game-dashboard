@@ -314,7 +314,7 @@ export class View {
     if (before !== tile) {
       before?.el?.classList.remove("on");
       tile.el.classList.add("on");
-      if (!this.el.classList.contains("off")) {
+      if (!this.el.matches(".off, .under")) {
         stage.setAttribute("aria-activedescendant", tile.el.id);
       }
       this.onSelect?.(tile);
@@ -391,7 +391,10 @@ export class View {
     }
     if (this.columnX === null) this.columnX = this.middleOf(from);
     const to = this.next(direction);
-    if (!to) return false;
+    if (!to) {
+      if (!held) this.onEdge?.(direction);
+      return false;
+    }
     this.pace(held);
     this.select(to);
     if (sideways) this.columnX = this.middleOf(to);

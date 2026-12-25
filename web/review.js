@@ -5,7 +5,6 @@
 
 const $ = (id) => document.getElementById(id);
 const TYPES = [["game", "Game"], ["launcher", "Launcher"], ["tool", "Tool"]];
-const MAX_GROUPS = 2;
 
 let groupNames = [];
 let show = "all";
@@ -115,9 +114,6 @@ function fill(row, game) {
       chip.type = "button";
       chip.setAttribute("aria-pressed", on ? "true" : "false");
       chip.addEventListener("click", () => {
-        if (!on && chosen.length >= MAX_GROUPS) {
-          return toast("Two groups at most. Take one off first.", true);
-        }
         return save(game, { groups: on ? chosen.filter((g) => g !== group)
                                        : [...chosen, group] });
       });

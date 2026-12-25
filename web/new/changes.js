@@ -1,0 +1,129 @@
+// Favourites and groups: shown at once, then saved. One request at a time and in order, so
+// the server ends up with what is on the screen.
+
+import { message } from "./bar.js";
+import { changeAnswer, detailsOf, library } from "./library.js";
+import { groupRenamed, libraryChanged } from "./navigate.js";
+
+let saving = 0;          // requests that are not answered yet
+let made = 0;            // changes since the page opened
+let queue = Promise.resolve();
+let whenLost = () => {};
+
+/** Called when a change could not be saved, to show what the server really has. */
+export function onLost(callback) { whenLost = callback; }
+
+/**
+ * Call this before asking for the library. The function it returns says whether the answer can
+ * be used. An answer from around a change may not know it yet, and would undo it on screen.
+ */
+export function watchChanges() {
+  const [busy, before] = [saving > 0, made];
+  return () => !busy && made === before;
+}
+
+/** Returns the server's answer, or null when the change was not saved. */
+function save(route, body) {
+  saving += 1;
+  made += 1;
+  const request = queue.then(async () => {
+    let problem = "The dashboard is not answering, so that was not saved.";
+    try {
+      const answer = await fetch(route, { method: "POST", body: JSON.stringify(body),
+        headers: { "Content-Type": "application/json" } });
+      const said = await answer.json();
+      if (answer.ok) return said;
+      problem = said.error || problem;
+    } catch (error) {
+      console.warn(error);
+    }
+    message(problem);
+    return null;
+  }).finally(() => { saving -= 1; });
+  queue = request;
+  return request;
+}
+
+function show(edit) {
+  if (changeAnswer(edit)) libraryChanged();
+}
+
+/** For changes that cannot be refused for a reason the user can do something about. */
+async function showAndSave(edit, route, body) {
+  show(edit);
+  if (!await save(route, body)) whenLost();
+}
+
+// -- games ----------------------------------------------------------------
+
+const editGames = (ids, change) => (answer) => ({
+  ...answer, games: answer.games.map((g) => (ids.includes(g.id) ? { ...g, ...change(g) } : g)),
+});
+
+export function setFavourite(ids, favourite) {
+  return showAndSave(editGames(ids, () => ({ favourite })), "/api/games", { ids, favourite });
+}
+
+/** Moods come before own groups, as in the server's answer. */
+const inOrder = (names) => [...names.filter((n) => detailsOf(n)?.mood),
+  ...names.filter((n) => !detailsOf(n)?.mood)];
+
+export function putInGroup(ids, group, on) {
+  const change = (game) => {
+    const others = (game.groups || []).filter((name) => name !== group);
+    return { groups: on ? inOrder([...others, group]) : others };
+  };
+  return showAndSave(editGames(ids, change), "/api/games", { ids, [on ? "add" : "remove"]: [group] });
+}
+
+// -- groups ---------------------------------------------------------------
+
+const editGroups = (change) => (answer) => (
+  { ...answer, group_details: change(answer.group_details) });
+
+/** The server can refuse a name, so these two wait for it. Null means it was refused. */
+export async function makeGroup(name) {
+  const said = await save("/api/groups", { change: "make", name });
+  if (said) show(editGroups(() => said.group_details));
+  return said && said.name;
+}
+
+export async function renameGroup(name, to) {
+  const said = await save("/api/groups", { change: "rename", name, to });
+  if (!said) return null;
+  groupRenamed(name, said.name);
+  show((answer) => ({
+    ...answer, group_details: said.group_details,
+    games: answer.games.map((game) => ({
+      ...game, groups: (game.groups || []).map((g) => (g === name ? said.name : g)),
+    })),
+  }));
+  return said.name;
+}
+
+export function deleteGroup(name) {
+  return showAndSave((answer) => ({
+    ...answer, group_details: answer.group_details.filter((g) => g.name !== name),
+    games: answer.games.map((game) => ({
+      ...game, groups: (game.groups || []).filter((g) => g !== name),
+    })),
+  }), "/api/groups", { change: "delete", name });
+}
+
+export function hideGroup(name, hidden) {
+  return showAndSave(
+    editGroups((all) => all.map((g) => (g.name === name ? { ...g, hidden } : g))),
+    "/api/groups", { change: "hide", name, hidden });
+}
+
+/** One place up (-1) or down (1). */
+export function moveGroup(name, step) {
+  const names = library.groups.map((g) => g.name);
+  const from = names.indexOf(name);
+  const to = from + step;
+  if (from < 0 || to < 0 || to >= names.length) return undefined;
+  names.splice(to, 0, ...names.splice(from, 1));
+  return showAndSave(
+    editGroups((all) => names.map((n) => all.find((g) => g.name === n)).filter(Boolean)),
+    "/api/groups", { change: "order", names });
+}

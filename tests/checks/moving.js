@@ -2,12 +2,12 @@
 
 import { choices } from "/new/choices.js";
 import { tileOf } from "/new/engine.js";
-import { gamesOf, library, shownGroups } from "/new/library.js";
+import { gamesOf, library, shelfGroups } from "/new/library.js";
 import { back, changeScreen, goHome, openAll, topView } from "/new/navigate.js";
 import { listed } from "/new/screens.js";
 import { screenWidth, size } from "/new/sizes.js";
 import {
-  SCREENS, change, frames, keyDown, keyUp, plugIn, press, push, set, shelves, unplug, wait,
+  DUALSENSE, SCREENS, change, frames, keyDown, keyUp, plugIn, press, push, set, shelves, unplug, wait,
 } from "./tools.js";
 
 const DIRECTIONS = ["left", "right", "up", "down"];
@@ -15,6 +15,7 @@ const DIRECTIONS = ["left", "right", "up", "down"];
 /** Tiles that no series of moves leads to. */
 function unreachable() {
   const view = topView();
+  if (!view.selected) return [...view.tiles.keys()];
   const seen = new Set([view.selected.key]);
   const queue = [...seen];
   while (queue.length) {
@@ -32,7 +33,7 @@ function unreachable() {
 }
 
 /** Text that is too small in real pixels, cut off, or in the way of something else. */
-function untidy() {
+export function untidy() {
   const smallest = size.layout.name === "couch" ? 25.99 : 20.99;
   const found = [];
   const walker = document.createTreeWalker(document.getElementById("stage"), NodeFilter.SHOW_TEXT);
@@ -44,10 +45,25 @@ function untidy() {
     if (pixels < smallest) found.push(`${data.trim().slice(0, 20)}: ${pixels.toFixed(1)} px`);
   }
   for (const face of document.querySelectorAll(
-    ".filter .face, .row .face, .open-group .face, .action b, .action p")) {
+    ".filter .face, .row .face, .button .face, .panel h2, .field, .action b, .action p")) {
     if (!face.checkVisibility({ visibilityProperty: true })) continue;
     if (face.scrollWidth > face.clientWidth + 1 || face.scrollHeight > face.clientHeight + 1) {
       found.push(`cut off: ${face.textContent.trim().slice(0, 30)}`);
+    }
+  }
+  // The text of a group tile grows upwards, which the browser does not count as too much.
+  for (const face of document.querySelectorAll(".group .face")) {
+    if (!face.checkVisibility({ visibilityProperty: true })) continue;
+    const box = (el) => el.getBoundingClientRect();
+    const [name, icon, line] = ["b", ".drawing > .icon", "p"].map((s) => face.querySelector(s));
+    const top = icon.checkVisibility() ? box(icon).bottom : box(face).top;
+    if (box(name).top < top - 1 || box(line).bottom > box(face).bottom
+        || name.scrollWidth > name.clientWidth + 1) found.push(`does not fit: ${name.textContent}`);
+  }
+  for (const heading of document.querySelectorAll(".heading")) {
+    if (heading.checkVisibility({ visibilityProperty: true })
+        && (heading.lastElementChild ?? heading).getBoundingClientRect().right > innerWidth - 90 * size.scale) {
+      found.push(`too wide: ${heading.textContent}`);
     }
   }
   const [hints, buttons] = ["hints", "buttons"].map((id) =>
@@ -90,12 +106,15 @@ export async function goingBack() {
   press("F2");
   out.settingsAgain = topView().name;
 
-  // The tile at the end of a shelf opens All games with that group only.
-  const shelf = shelves()[1];
-  view.goTo(shelf.tiles.at(-1));
+  // All games shows one group, and then all of them again.
+  const { group } = shelves()[1];
+  press("End");
+  topView().goTo("filter:show");
+  press("Enter");
+  topView().goTo(`menu:${group}`);
   press("Enter");
   out.onlyThatGroup = topView().name === "all"
-    && listed(topView()).length === gamesOf(shelf.group).length;
+    && listed(topView()).length === gamesOf(group).length;
   topView().goTo("filter:show");
   press("Enter");
   out.menu = topView().name;
@@ -159,7 +178,7 @@ export async function holding() {
 const CONTROLLERS = {
   "Xbox by cable": "Xbox 360 Controller (XInput STANDARD GAMEPAD)",
   "Xbox by Bluetooth": "Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)",
-  DualSense: "DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)",
+  DualSense: DUALSENSE,
   "DualShock 4": "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)",
   unknown: "8BitDo (STANDARD GAMEPAD Vendor: 2dc8 Product: 3106)",
 };
@@ -315,7 +334,7 @@ export async function updates() {
   // A new game and a removed one above the selected shelf. The tile stays under your eyes.
   before = images();
   const at = place();
-  const first = shownGroups()[0];
+  const first = shelfGroups()[0];
   await change((games) => {
     const gone = games.findIndex((g) => g.groups[0] === first);
     games.splice(gone, 1);
@@ -333,7 +352,7 @@ export async function updates() {
   await change((games) => games.forEach((g) => { g.groups = g.groups.filter((x) => x !== first); }));
   await frames(4);
   out.shelfGone = { samePlace: place() === y, sameTile: view.selected.key === key,
-    gone: !shownGroups().includes(first) };
+    gone: !shelfGroups().includes(first) };
 
   // The selected game itself goes away: its neighbour takes over.
   const { index, band } = view.selected;

@@ -80,7 +80,7 @@ img { display: block; }
 .view { position: absolute; inset: 0 0 92px; overflow: hidden; contain: strict; }
 [data-view="couch"] .view { bottom: 118px; }
 .view.off { content-visibility: hidden; visibility: hidden; pointer-events: none; }
-.view-home, .view-all, .view-settings { mask: linear-gradient(0deg, #0000, #000 30px); }
+.view-home, .view-all, .view-settings, .view-group, .view-board, .view-search, .view-add, .view-edit { mask: linear-gradient(0deg, #0000, #000 30px); }
 
 .world {
   position: absolute;
@@ -131,6 +131,7 @@ img { display: block; }
   display: flex;
   align-items: baseline;
   gap: 16px;
+  max-width: calc(100% - 2 * var(--margin));
   font-size: 42px;
   font-weight: 800;
   font-stretch: 112%;
@@ -138,7 +139,14 @@ img { display: block; }
   line-height: 1.1;
   white-space: nowrap;
 }
+.heading > span {
+  overflow: hidden;
+  padding-bottom: .15em;
+  margin-bottom: -.15em;
+  text-overflow: ellipsis;
+}
 .heading small {
+  flex: none;
   color: var(--quiet);
   font-size: 28px;
   font-weight: 500;
@@ -152,6 +160,8 @@ img { display: block; }
 [data-view="couch"] .heading.section { font-size: 32px; }
 .heading.large, [data-view="couch"] .heading.large { bottom: auto; top: 0; font-size: 72px; }
 [data-view="couch"] .heading.large { font-size: 64px; }
+.heading.large .group-icon { font-size: 68px; }
+[data-view="couch"] .heading.large .group-icon { font-size: 60px; }
 
 .arrows {
   position: absolute;
@@ -181,11 +191,11 @@ img { display: block; }
   border-radius: var(--corner);
   background-color: var(--empty);
 }
-.cover .face, .continue .face, .action .face, .open-group .face {
+.cover .face, .continue .face, .action .face, .group .face {
   box-shadow: 0 10px 24px -4px #0009;
 }
 /* A hairline inside, so that dark art still has an edge on the dark page. */
-.cover .face::after, .continue .face::after, .action .face::after, .open-group .face::after {
+.cover .face::after, .continue .face::after, .action .face::after, .group .face::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -214,6 +224,50 @@ img { display: block; }
 .named > .caption b { font-weight: 500; }
 .named.on > .caption b { font-weight: 700; }
 .no-caption > .caption { display: none; }
+
+/* The favourite heart. An empty one appears when the mouse points at a game. Its press area is
+   a little larger than it looks. The drawings are masks, so that a tile stays few elements. */
+.heart {
+  --filled: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 20.5S3 15 3 8.8A4.8 4.8 0 0 1 12 6.6a4.8 4.8 0 0 1 9 2.2c0 6.2-9 11.7-9 11.7z'/%3E%3C/svg%3E");
+  --empty: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linejoin='round'%3E%3Cpath d='M12 20.5S3 15 3 8.8A4.8 4.8 0 0 1 12 6.6a4.8 4.8 0 0 1 9 2.2c0 6.2-9 11.7-9 11.7z'/%3E%3C/svg%3E");
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--corner) 0;
+  background: #000b;
+}
+.heart::before {
+  content: "";
+  width: 21px;
+  height: 21px;
+  background: #fff;
+  mask: var(--empty) center / contain no-repeat;
+}
+.heart::after { content: ""; position: absolute; inset: -8px 0 0 -8px; }
+.favourite > .heart { background: oklch(.5 .19 18); }
+.favourite > .heart::before { mask-image: var(--filled); }
+.favourite > .heart, [data-input="mouse"] .on > .heart { display: grid; }
+.choosing > .heart, [data-input="mouse"] .choosing > .heart { display: none; }
+
+.chosen {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 4px solid #fff;
+  border-radius: calc(var(--corner) * .7);
+  background: #0009;
+  color: #111;
+  font-size: 34px;
+}
+.ticked .chosen { border-color: var(--action); background: var(--action); }
 
 /* The game to continue. The shade is as tall as the logo and the line together, so both
    can be read over any art. */
@@ -256,8 +310,8 @@ img { display: block; }
 [data-view="couch"] .continue b { font-size: 52px; }
 [data-view="couch"] .continue p { margin-top: 8px; font-size: 28px; }
 
-/* All games, Favourites, Pick for me, and the tile at the end of a shelf. */
-.action .face, .open-group .face {
+/* All games, Favourites, Pick for me, and every tile of a group. */
+.action .face, .group .face {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -275,14 +329,14 @@ img { display: block; }
   color: oklch(.9 calc(var(--strength) * .5) var(--hue));
 }
 .melt { position: absolute; inset: 0; }
-.action b, .action p, .open-group b, .open-group p { position: relative; display: block; }
-.action b, .open-group b { font-weight: 700; overflow-wrap: anywhere; }
-.action p, .open-group p { margin-top: 6px; font-size: 27px; }
+.action b, .action p, .group b, .group p { position: relative; display: block; }
+.action b, .group b { font-weight: 700; overflow-wrap: anywhere; }
+.action p, .group p { margin-top: 6px; font-size: 27px; }
 
 .action .face { padding: 26px 28px 22px; }
 .action b { font-size: 42px; line-height: 1.05; }
 .action .drawing > .icon { top: 18px; font-size: 40px; }
-.action .melt {
+.action .melt, .group .slices + .melt {
   background: linear-gradient(90deg, oklch(.33 var(--strength) var(--hue)) 36%,
     oklch(.33 var(--strength) var(--hue) / .8) 62%, #0000 88%);
 }
@@ -291,10 +345,47 @@ img { display: block; }
 [data-view="couch"] .action p { margin-top: 4px; font-size: 26px; }
 [data-view="couch"] .action .drawing > .icon { left: 20px; top: 16px; }
 
-.open-group .face { padding: 22px 26px; }
-.open-group b { font-size: 36px; line-height: 1.08; }
-[data-view="couch"] .open-group b { font-size: 34px; }
-.open-group .melt {
+/* On the board the scene fills the right side. The text is on the left. */
+.group .face { padding: 22px 26px; }
+.group b {
+  display: -webkit-box;
+  overflow: hidden;
+  padding-bottom: .1em;
+  margin-bottom: -.1em;
+  font-size: 40px;
+  line-height: 1.08;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.group.one-line b, .group.low b { -webkit-line-clamp: 1; }
+[data-view="couch"] .group b { font-size: 36px; }
+.group .drawing > img { left: auto; right: 0; width: 82%; }
+.group .melt {
+  background:
+    linear-gradient(90deg, oklch(.36 var(--strength) var(--hue)) 18%,
+      oklch(.36 var(--strength) var(--hue) / .86) 38%, oklch(.36 var(--strength) var(--hue) / .3) 72%,
+      oklch(.36 var(--strength) var(--hue) / .12)),
+    linear-gradient(0deg, oklch(.2 calc(var(--strength) * .5) var(--hue) / .75), #0000 62%);
+}
+.group.plain .face { border: 3px dashed var(--line); background: #ffffff12; box-shadow: none; }
+.group.plain .drawing > .icon { left: 23px; top: 19px; color: var(--quiet); }
+
+/* In search results: one line high. */
+.group.low .face { justify-content: center; padding: 14px 24px; }
+.group.low b { font-size: 32px; }
+.group.low p { margin-top: 2px; }
+.group.low .drawing > .icon { display: none; }
+.group.low .drawing > img { width: 60%; }
+.group.low .melt {
+  background: linear-gradient(90deg, oklch(.36 var(--strength) var(--hue)) 41%,
+    oklch(.36 var(--strength) var(--hue) / .8) 60%, oklch(.36 var(--strength) var(--hue) / .15));
+}
+
+/* At the end of a shelf: the scene fills the tile and the text is below. */
+.group.tall b { font-size: 36px; -webkit-line-clamp: 4; }
+[data-view="couch"] .group.tall b { font-size: 34px; }
+.group.tall .drawing > img { width: 100%; }
+.group.tall .melt {
   background: linear-gradient(0deg, oklch(.3 var(--strength) var(--hue)) 24%,
     oklch(.33 var(--strength) var(--hue) / .8) 48%, oklch(.36 var(--strength) var(--hue) / .22));
 }
@@ -347,6 +438,9 @@ img { display: block; }
   white-space: nowrap;
 }
 .row .group-icon { font-size: 36px; }
+.dim .face { color: var(--quiet); }
+.view-edit .row button { display: none; }
+.view-edit .row u { min-width: 0; color: var(--quiet); font-size: 28px; font-weight: 500; }
 .row span { display: flex; align-items: center; gap: 8px; }
 .row u { min-width: 250px; font-weight: 600; text-align: center; text-decoration: none; }
 .row button {
@@ -358,6 +452,19 @@ img { display: block; }
   font-size: 28px;
 }
 .row .plain button { visibility: hidden; }
+
+.button .face {
+  display: grid;
+  place-items: center;
+  background-color: #ffffff14;
+  font-size: 28px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.button .icon { font-size: 34px; }
+.button.dim .face { color: var(--line); }
+.button.key .face { background-color: #ffffff17; font-size: 34px; }
+
 .tick {
   display: grid;
   flex: none;
@@ -395,6 +502,46 @@ img { display: block; }
   letter-spacing: -.02em;
 }
 .view-menu .world { top: 132px; }
+
+/* -- typing ------------------------------------------------------------------ */
+
+.typed span, .field span { flex: none; white-space: pre; }
+/* Too long a text loses its start, so the letter just typed is always in sight. */
+.typed, .field { justify-content: flex-end; overflow: clip visible; }
+.typed > :last-child, .field > :last-child { margin-right: auto; }
+.typed em { color: var(--quiet); font-style: normal; }
+.caret { display: inline-block; align-self: center; width: 5px; height: .8em; background: var(--action); }
+.typed .caret { margin-left: -8px; }
+
+.view-keys, [data-view="couch"] .view-keys { bottom: 0; z-index: 20; }
+.view-keys .panel {
+  right: auto;
+  top: auto;
+  border-radius: calc(var(--corner) * 1.4);
+  box-shadow: 0 24px 70px #000b;
+}
+.view-keys h2 {
+  overflow: hidden;
+  height: auto;
+  padding: 24px 32px 0;
+  font-size: 36px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 68px;
+  margin: 14px 28px 0;
+  padding: 0 20px;
+  border-bottom: 4px solid var(--action);
+  border-radius: var(--corner);
+  background: #0007;
+  font-size: 38px;
+  font-weight: 600;
+}
 
 /* -- letters beside All games ------------------------------------------------ */
 

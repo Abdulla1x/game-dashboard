@@ -1,7 +1,13 @@
 // What the checks share: pressing keys, faking controllers, changing the library.
 
+import { watchChanges } from "/new/changes.js";
+import { openAddGames, openEditGroups } from "/new/group-screens.js";
+import { library } from "/new/library.js";
 import { update } from "/new/main.js";
-import { back, goHome, openAll, openSettings, showFilter, topView } from "/new/navigate.js";
+import {
+  back, goHome, openAll, openBoard, openGroup, openSettings, showFilter, topView,
+} from "/new/navigate.js";
+import { askName, openSearch } from "/new/typing.js";
 
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -18,15 +24,47 @@ export function press(key, more) {
   keyUp(key);
 }
 
+/** Type on a real keyboard. */
+export function type(text) {
+  for (const letter of text) press(letter);
+}
+
+/** Wait until something is so, for at most two seconds. */
+export async function until(condition) {
+  for (let i = 0; i < 80 && !condition(); i += 1) await wait(25);
+}
+
+/** Once everything is saved: does the server have what the page shows? */
+export async function saved() {
+  await saved.quiet();
+  const now = await (await fetch("/api/games")).json();
+  const ours = new Map(library.games.map((g) => [g.id, g]));
+  return JSON.stringify(now.group_details) === JSON.stringify(library.groups)
+    && now.games.length === ours.size && now.games.every((game) => (
+      game.favourite === ours.get(game.id).favourite
+      && game.groups.join() === ours.get(game.id).groups.join()));
+}
+saved.quiet = () => until(() => watchChanges()());
+
+export const DUALSENSE = "DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)";
+
 export const shelves = () => topView().bands.filter((band) => band.group);
 
 /** Every screen there is, each opened from Home. */
 export const SCREENS = {
   home: () => goHome(),
   all: () => openAll(),
-  "one group": () => { goHome(); openAll("Survival"); },
+  group: () => { goHome(); openGroup("Survival"); },
+  "favourites, none yet": () => { goHome(); openGroup("favourites"); },
+  board: () => { goHome(); openBoard(); },
+  search: () => { goHome(); openSearch("ra"); },
+  "search with keys": () => topView().onSearch(),
+  "a group found by searching": () => { goHome(); openSearch("surv"); },
+  "add games": () => { goHome(); openAddGames("Survival"); },
+  "edit groups": () => { goHome(); openEditGroups(); },
+  "name a group": () => { goHome(); askName("Name the new group", "x", () => {}); },
   menu: () => { openAll(); showFilter(topView()); },
-  settings: () => { back(); openSettings(); },
+  settings: () => { goHome(); openSettings(); },
 };
 
 // -- the library, as the server would send it -----------------------------
@@ -38,7 +76,7 @@ export async function change(edit) {
   if (!answer) {
     answer = await (await fetch("/api/games")).json();
     const real = window.fetch;
-    window.fetch = (address, options) => (address === "/api/games"
+    window.fetch = (address, options) => (address === "/api/games" && !options
       ? Promise.resolve(new Response(JSON.stringify(answer))) : real(address, options));
   }
   edit(answer.games);

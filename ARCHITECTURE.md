@@ -112,6 +112,35 @@ hand is replaced. `found_name` and `found_appid` keep what the scanner saw.
 - **`scan.SCHEMA`** goes up when records gain a field the UI needs. The server rescans when
   the saved library is older.
 
+## Groups and favourites (`groups.py`)
+
+Everything chosen is in `overrides.json`, so a scan re-applies it like any other correction:
+
+```json
+"groups": [{"name": "Story"}, {"name": "Party", "mood": "Friendslop"},
+           {"name": "Weekend picks", "colour": 0}, {"name": "Survival", "hidden": true}],
+"steam:123": {"favourite": true, "groups": ["Story"], "own_groups": ["Weekend picks"]}
+```
+
+- **The list is the order, the names and what is hidden.** `settle` adds the moods that are
+  missing, so no list at all means the nine moods as they are.
+- **A renamed mood remembers its `mood`.** A record keeps the automatic moods in `moods`, and
+  `resolve` turns them into today's names. Renaming and deleting also rewrite the name in every
+  game's rule, including games on a drive that is not connected.
+- **Own groups are kept apart from moods.** In one list, adding a game to an own group would
+  freeze its automatic moods, and "Automatic" on the review page would throw it out again.
+- **An own group keeps its colour number**, so no change to one group recolours another.
+- Moods can be hidden but not deleted. Deleting an own group never removes a game.
+- **`config.OVERRIDES_LOCK` is held from reading `overrides.json` to writing it.** Without it, two
+  quick changes, or a change during a scan, lose one of the two. A scan's result is placed in its
+  groups again when it arrives, because it started from older choices.
+- **A broken `overrides.json` is never written over.** A change is refused until the file is repaired.
+
+`POST /api/games` changes many games at once: `{ids, favourite, add, remove}`. `POST /api/groups`
+makes, renames, deletes, hides and orders groups. Both only accept ids that are in the library
+and groups that exist. `/api/games` sends `groups` as plain names without the hidden ones, which
+is all today's page needs, and the rest as `group_details`.
+
 ## Cover art (`art.py`)
 
 The fallback chain is in the README. Some things are easy to break:
@@ -180,7 +209,10 @@ it looks and behaves; this is what the code relies on.
 |---|---|
 | `main.js` | Starts the page, asks `/api/games` for news, feeds the picture worker |
 | `library.js` | Turns the answer into games and groups. Everything drawn comes from here |
-| `screens.js` | What is on each screen, as bands of tiles |
+| `screens.js` | Home, All games and the menus, as bands of tiles |
+| `group-screens.js` | The board, a group's page, adding games, editing groups |
+| `typing.js`, `search.js` | The search screen, the keys on the screen and naming; what matches and in which order |
+| `changes.js` | Favourites and groups: shows a change at once, then saves it |
 | `engine.js` | `View`: positions, which tiles exist, where a direction leads |
 | `tiles.js` | How a tile looks: one function makes it, one brings it up to date |
 | `navigate.js` | Which screen is showing, and what each action does |
@@ -201,8 +233,15 @@ it looks and behaves; this is what the code relies on.
 - **While another window is in front, the page stops asking for frames**, so it costs a running
   game nothing.
 - **`onHold` pauses the picture worker** from the press until the release.
-- `navigate.js`, `input.js`, `bar.js` and `screens.js` import each other. That works because they
-  only use each other's functions later, never while loading. Keep it that way.
+- **A change is drawn first and saved after**, one at a time and in order. An answer to `/api/games`
+  asked for before or during a change is thrown away, because it would undo the change on screen.
+  When saving fails, the page says so and loads what is really saved. Making and renaming a group
+  wait for the server, because it can refuse the name.
+- **A screen can give two actions its own meaning** with `view.onFavourite` and `view.onSearch`:
+  delete and space on the keys, tick while adding games. A screen with a `typing` gets the letters.
+- `navigate.js`, `input.js`, `bar.js`, `screens.js`, `group-screens.js` and `typing.js` import each
+  other. That works because they only use each other's functions later, never while loading. Keep it
+  that way.
 
 The checks (`tests/new_page.py`, `tests/checks/`) run inside a real browser against the real server
 with made-up games. `py tests/new_page.py` serves the same library to look at by hand.
@@ -346,7 +385,8 @@ already stored for the same reason.
 ### `apply_overrides` only ever sets
 
 It is written for freshly built records, so it sets derived fields — `hidden`,
-`art_override`, `companions` — and never clears them. `enrich` works the same way. That is fine during a scan and wrong
+`art_override`, `companions` — and never clears them. `enrich` works the same way, and so do
+`moods`, `groups` and `favourite`. That is fine during a scan and wrong
 on the in-place path `/api/override` uses to update the UI without rescanning: a cleared
 rule left the last value stuck on the live record until the next scan, which is why Unhide
 used to appear to do nothing. The route calls `scan.restore` before re-applying. Any new

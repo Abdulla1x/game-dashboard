@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import threading
 
 import winpath
 
@@ -16,6 +17,10 @@ OVERRIDES_JSON = os.path.join(DATA_DIR, "overrides.json")
 PLAYTIME_JSON = os.path.join(DATA_DIR, "playtime.json")
 APPLIST_JSON = os.path.join(DATA_DIR, "steam_applist.json")
 CONFIG_JSON = os.path.join(ROOT, "config.json")
+
+# Held from reading overrides.json until it is written back. Without it, two quick changes, or
+# one during a scan, would each save their own copy and the first one would be lost.
+OVERRIDES_LOCK = threading.RLock()
 
 DEFAULTS = {
     "port": 8777,

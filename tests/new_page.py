@@ -45,10 +45,11 @@ def library(count):
     for i in range(count):
         name = f"{WORDS[i * 7 % len(WORDS)]} {THINGS[i * 5 % len(THINGS)]}"
         name += f" {i // 26 + 1}" if i >= 26 else ""
+        moods = [groups.NAMES[i % 9]] + ([groups.NAMES[i * 2 % 9]] if i % 4 == 1 else [])
         games.append({
             "id": f"folder:T--{i}", "name": name, "source": "folder", "type": "game",
             "installed": True, "install_dir": f"T:\\{i}", "launch": {"kind": "exe", "value": "x"},
-            "groups": [groups.NAMES[i % 9]] + ([groups.NAMES[i * 2 % 9]] if i % 4 == 1 else []),
+            "moods": moods, "groups": list(dict.fromkeys(moods)), "favourite": False,
             "playtime_minutes": i * 37 % 4000 if i % 3 else 0,
             "last_played": NOON - i * 40_000 if i % 3 else None,
         })
@@ -122,13 +123,17 @@ class Handler(server.Handler):
 
 
 def serve(count, port=0):
-    """(server, undo) with a made-up library. Nothing on this PC is read."""
+    """(server, undo) with a made-up library. Nothing on this PC is read or changed: groups and
+    favourites are saved in a temporary folder."""
+    folder = tempfile.mkdtemp()
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     httpd.handle_error = lambda *_: None   # the browser closing is not worth a page of errors
     patches = [
         mock.patch.dict(server.STATE, {
             "library": {"games": library(count), "generated": 1}, "port": httpd.server_address[1],
-            "cfg": dict(server.config.DEFAULTS), "tracker": None}),
+            "cfg": dict(server.config.DEFAULTS), "tracker": None, "groups": groups.settle(None)}),
+        mock.patch.object(server.config, "OVERRIDES_JSON", os.path.join(folder, "overrides.json")),
+        mock.patch.object(server.config, "LIBRARY_JSON", os.path.join(folder, "library.json")),
         mock.patch.object(server.steamhours, "read", lambda cfg: {}),
         mock.patch.object(server.pictures, "state", picture_state),
         mock.patch.object(server.art, "cache_state", lambda game, cfg: ("cover", "1-a")),
@@ -141,6 +146,7 @@ def serve(count, port=0):
         httpd.server_close()
         for patch in patches:
             patch.stop()
+        shutil.rmtree(folder, True)
     return httpd, undo
 
 
