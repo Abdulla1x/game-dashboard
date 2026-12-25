@@ -700,7 +700,7 @@ def write_settings(payload):
         for path in changes.get(key, []):
             if winpath.isdir(path):
                 continue
-            warnings.append(f"{path} is a file, not a folder \u2014 add it with \u201c+ Add\u201d"
+            warnings.append(f"{path} is a file, not a folder. Use \u201cAdd a game or app\u201d for it"
                             if winpath.exists(path)
                             else f"{path} does not exist right now")
     if any(k in changed for k in _SECRET_KEYS):
@@ -972,10 +972,16 @@ class Handler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query)
 
         if route in ("/", "/index.html"):
+            return self._send_file(os.path.join(config.WEB_DIR, "new", "index.html"))
+
+        # The page from before, kept for a while in case something is missing from the new one.
+        if route == "/old":
             return self._send_file(os.path.join(config.WEB_DIR, "index.html"))
 
+        # Where the new page was while it was being built. Not a permanent redirect: a browser
+        # would remember that one for good.
         if route == "/new":
-            return self._send_file(os.path.join(config.WEB_DIR, "new", "index.html"))
+            return self._send(302, {"moved": "/"}, extra={"Location": "/"})
 
         if route == "/api/games":
             return self._send(200, games_payload())

@@ -28,6 +28,9 @@ const heading = () => document.querySelector(".view-search .typed").textContent;
 export async function searching() {
   const out = {};
   const view = topView();
+  press("/");
+  out.slash = [topView().name, topView().typing.text];
+  press("Escape");
   type("rapid");
   out.opened = topView().name;
   out.found = topView().selected.game.name.startsWith("Rapid") && heading().startsWith("rapid");

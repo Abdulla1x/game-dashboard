@@ -104,6 +104,7 @@ def start(game):
 
 
 started = []
+visited = []      # every address that was asked for
 PROGRAMS = [{"path": f"T:\\{folder}{name}", "name": name, "depth": 0, "size": 90_000_000, "score": 1}
             for folder, name in (("8\\", "Game.exe"), ("8\\bin\\x64\\", "Other.exe"))]
 
@@ -175,7 +176,8 @@ class Handler(server.Handler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
-        if parsed.path == "/new" and parsed.query:   # with a check to run
+        visited.append(parsed.path)
+        if parsed.path == "/" and parsed.query:   # with a check to run
             with open(os.path.join(server.config.WEB_DIR, "new", "index.html"), encoding="utf-8") as fh:
                 html = fh.read()
             # Headless browsers report a screen of their own invention.
@@ -243,6 +245,7 @@ def serve(count, port=0, view=None, others=False):
     for patch in patches:
         patch.start()
     started.clear()
+    visited.clear()
     scans.clear()
 
     def undo():
@@ -278,7 +281,7 @@ class PageCase(unittest.TestCase):
                 "--mute-audio", "--autoplay-policy=no-user-gesture-required",
                 f"--window-size={width},{height}", f"--force-device-scale-factor={scale}",
                 f"--user-data-dir={profile}", *(flags or ["--force-prefers-no-reduced-motion"]),
-                f"http://127.0.0.1:{httpd.server_address[1]}/new?{name}"]
+                f"http://127.0.0.1:{httpd.server_address[1]}/?{name}"]
         if sys.platform.startswith("linux"):
             argv.insert(1, "--no-sandbox")
         page = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -294,5 +297,5 @@ class PageCase(unittest.TestCase):
 
 if __name__ == "__main__":
     httpd, _ = serve(300, 8799, others=True)
-    print("http://127.0.0.1:8799/new")
+    print("http://127.0.0.1:8799/")
     httpd.serve_forever()

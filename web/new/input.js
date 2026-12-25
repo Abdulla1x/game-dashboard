@@ -135,6 +135,7 @@ addEventListener("keydown", (event) => {
   }
   let action = KEYS[key];
   if (key === "Tab") action = event.shiftKey ? ACTIONS.all : ACTIONS.groups;
+  else if (key === "/") action = () => openSearch();   // the usual key for it, and no letter
   else if (key.length === 1 && key !== " ") action = () => openSearch(key);
   if (!ARROWS[key] && !action) return;   // F5, F11 and the like stay the browser's
   event.preventDefault();

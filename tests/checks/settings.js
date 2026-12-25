@@ -163,6 +163,15 @@ export async function scanning() {
   return out;
 }
 
+/** Leaves this page, so what it returns has to be sent first. */
+export async function toTheOldPage() {
+  goHome();
+  openSettings();
+  go("setting:old");
+  setTimeout(() => press("Enter"), 300);
+  return [topView().selected.title, topView().selected.value];
+}
+
 export async function firstStart() {
   const out = {};
   const words = () => document.querySelector(".words")?.textContent.slice(0, 20);

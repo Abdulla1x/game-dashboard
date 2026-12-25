@@ -259,7 +259,7 @@ within 200 ms is dropped.
 | Open, choose | Enter | A | Cross |
 | Back | Backspace or Escape | B | Circle |
 | Favourite | Space | X | Square |
-| Search | Just type | Y | Triangle |
+| Search | Just type, or `/` | Y | Triangle |
 | Next or previous group or letter | PgDn, PgUp | RB, LB | R1, L1 |
 | Group board | Tab | LT | L2 |
 | All games | Shift+Tab or End | RT | R2 |
@@ -312,6 +312,7 @@ starts with it, then names containing it. Accents and punctuation are ignored.
 ## Settings
 
 - One list, in the order of how often something is needed: screen, sound, library, accounts, this dashboard.
+- While the page from before still exists, the last row opens it.
 - **Everything saves at once**, and there is no Save button. The one exception is adding a game, which is nothing until
   it has a path and a name.
 - **A key is never shown.** Typing it shows dots, and afterwards the row says Saved. An empty box never removes one:

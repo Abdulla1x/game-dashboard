@@ -210,6 +210,8 @@ function dashboardRows() {
       "Port", String(now.port), async (typed) => (
         typed === String(now.port) || await save({ port: typed })) && (() => play("add")),
       { longest: 5, note: "Only when another program uses this one. From 1024 to 65535." }) }],
+    // The dashboard's window has no address bar, so without this nobody could get there.
+    ["old", "Old page", { value: "Open", press: () => { location.href = "/old"; } }],
   ];
 }
 

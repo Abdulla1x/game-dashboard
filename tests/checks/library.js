@@ -60,6 +60,12 @@ export async function theOthers() {
     document.querySelector(".view-start p").textContent.slice(0, 29)];
   press("Enter");
   out.backTo = topView().name;
+  choose("game:more");
+  out.moreOfAbsent = [...topView().tiles.keys()].map((key) => key.slice(5));
+  choose("menu:steam");
+  topView().typing.set("54321");
+  press("Enter");
+  await until(() => gameOf("owned:S--500").appid === 54321);
 
   goHome();
   openGame(gameOf("folder:A--600"));
@@ -67,6 +73,17 @@ export async function theOthers() {
   out.launcher = [...topView().tiles.values()].map((t) => t.title);
   choose("game:more");
   out.more = [...topView().tiles.keys()].map((key) => key.slice(5));
+  // Something else can start with a launcher too, and Steam can lend it a cover.
+  choose("menu:with");
+  choose("menu:folder:T--3");
+  await saved.quiet();
+  press("Escape");
+  choose("menu:steam");
+  topView().typing.set("12345");
+  press("Enter");
+  await until(() => gameOf("folder:A--600").appid === 12345);
+  await frames(2);
+  out.launcherHas = [topView().tiles.get("menu:with").value, topView().tiles.get("menu:steam").value];
   choose("menu:kind");
   choose("menu:game");
   await until(() => gameOf("folder:A--600").type === "game");

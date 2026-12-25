@@ -33,7 +33,7 @@ and starts executables. Do not change the bind address, add CORS headers, or add
 New POST routes go through the same guard as the existing ones, and any value arriving over
 HTTP that reaches the filesystem gets validated at the boundary.
 
-**Do not rebuild the grid.** `web/app.js` reuses one DOM node per game id because
+**Do not rebuild the old page's grid.** `web/app.js` reuses one DOM node per game id because
 recreating `<img>` elements makes the whole library blink. If you add a rendered field, add
 it to `signature()` too. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
