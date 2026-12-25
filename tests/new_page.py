@@ -16,7 +16,6 @@ import tempfile
 import threading
 import time
 import unittest
-from http.server import ThreadingHTTPServer
 from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
@@ -347,7 +346,7 @@ def serve(count, port=0, view=None, others=False, sessions=False):
     if view:
         server.config.write_json(os.path.join(folder, "view.json"), view)
     games = with_others(library(count)) if others else library(count)
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    httpd = server.Server(("127.0.0.1", port), Handler)
     httpd.handle_error = lambda *_: None   # the browser closing is not worth a page of errors
     patches = [
         mock.patch.dict(server.STATE, {

@@ -67,7 +67,7 @@ From here, from Steam or from the desktop. Steam's own hours are added without c
 </td>
 <td valign="top">
 
-✅ **[440 tests, no dependencies](https://github.com/Abdulla1x/game-dashboard/actions/workflows/test.yml)**
+✅ **[442 tests, no dependencies](https://github.com/Abdulla1x/game-dashboard/actions/workflows/test.yml)**
 
 On Windows and Linux, with Python 3.8 and 3.13. The page is tested in a real browser, with a pretend controller.
 

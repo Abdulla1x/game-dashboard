@@ -1620,6 +1620,8 @@ class Server(ThreadingHTTPServer):
 
     allow_reuse_address = os.name != "nt"
     daemon_threads = True
+    # Python's 5 is less than the 6 connections Chrome opens at once: the last one waited half a second.
+    request_queue_size = 64
 
     def server_bind(self):
         if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):   # Windows only
