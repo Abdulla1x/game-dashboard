@@ -10,7 +10,7 @@ const DESK = {
   width: 2560, leastHeight: 1200, content: 2368,
   top: 48, bar: 92, gap: 24,
   continueWidth: 1180, continueHeight: [520, 650],
-  actions: [450, 331, 332],
+  actions: [276, 296, 330, 190],
   cover: { width: 240, height: 360, gap: 30 },
   shelf: { heading: 74, after: 84, openGroup: 300 },
   grid: { columns: 9, width: 225, height: 337, pitch: 253, below: 91 },
@@ -19,6 +19,7 @@ const DESK = {
   board: { columns: 5, least: 178, twoLines: 222 }, buttons: [300, 300], editing: [250, 220, 130, 130, 250], find: 640, key: 84,
   page: { width: 1120, logo: [330, 300] }, start: 440,
   pick: [460, 290, 320, 560],
+  chart: 360, figures: 120, line: 66, year: { logo: 330, room: 450 },
 };
 
 const COUCH = {
@@ -26,7 +27,7 @@ const COUCH = {
   width: 1920, leastHeight: 960, content: 1728,
   top: 54, bar: 118, gap: 24,
   continueWidth: 800, continueHeight: [450, 450],
-  actions: null,                                   // three of the same width
+  actions: [204, 222, 222, 184],
   cover: { width: 212, height: 318, gap: 28 },
   shelf: { heading: 64, after: 84, openGroup: 260 },
   grid: { columns: 7, width: 208, height: 312, pitch: 234, below: 92 },
@@ -35,6 +36,7 @@ const COUCH = {
   board: { columns: 4, least: 172, twoLines: 212 }, buttons: [290, 300], editing: [220, 190, 110, 110, 230], find: 620, key: 76,
   page: { width: 900, logo: [270, 200] }, start: 400,
   pick: [400, 260, 290, 520],
+  chart: 330, figures: 110, line: 62, year: { logo: 250, room: 420 },
 };
 
 // -- tile and text size -----------------------------------------------------

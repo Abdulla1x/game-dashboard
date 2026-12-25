@@ -209,6 +209,8 @@ addEventListener("click", (event) => {
   const at = (selector) => event.target.closest(selector);
   const button = at("button");
   if (button?.dataset.do) return ACTIONS[button.dataset.do]();
+  if (button?.dataset.turn) return view.turn(Number(button.dataset.turn));
+  if (button?.dataset.page) return view.goToPage(Number(button.dataset.page));
   if (button?.dataset.playing) return openGame(gameOf(button.dataset.playing));
   if (button?.dataset.letter) return goToLetter(letters(view).get(button.dataset.letter));
   if (button?.dataset.shelf) {

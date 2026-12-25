@@ -160,16 +160,26 @@ export const statusName = (status) => (
 /** Listed like a group too, for Pick for me. */
 export const UNPLAYED = "\tunplayed";
 
-/** What else All games can show. They are not groups, and nothing picks from them. */
+/** Not running and not played for three months, as far as anything here knows. What was put away
+    longest ago comes first, and what was never seen running last. */
+export const LYING = "\tlying";
+const LONG = 91 * 86_400;
+
+/** What else All games can show. They are not groups, and nothing picks from these two. */
 export const ABSENT = "\tabsent";
 export const TOOLS = "\ttools";
 const OTHERS = { [ABSENT]: "Not installed", [TOOLS]: "Launchers and tools" };
-export const otherLists = () => [ABSENT, TOOLS].filter((list) => gamesOf(list).length);
+export const otherLists = () => [LYING, ABSENT, TOOLS].filter((list) => gamesOf(list).length);
 
 /** The games of one group, most recent first. */
 export const gamesOf = (group) => once(`group ${group}`, () => {
   if (group === "all") return recentGames();
   if (group in OTHERS) return [...(group === TOOLS ? library.tools : library.absent)].sort(byRecent);
+  if (group === LYING) {
+    const before = Date.now() / 1000 - LONG;
+    return library.games.filter((g) => !g.since && g.last < before)
+      .sort((a, b) => (a.last || Infinity) - (b.last || Infinity) || a.place - b.place);
+  }
   if (group === UNPLAYED) return recentGames().filter((g) => !g.last && !hours(g));
   if (statusOf(group)) return recentGames().filter((g) => g.status === statusOf(group));
   return recentGames().filter((g) => (
@@ -202,7 +212,7 @@ export const gamesToPick = (from) => once(`pick ${from}`, () => {
 
 /** What Pick for me can be narrowed to. */
 export const pickSources = () => once("sources", () => (
-  ["all", UNPLAYED, ...filterGroups()].filter((from) => from === "all" || gamesToPick(from).length)));
+  ["all", UNPLAYED, LYING, ...filterGroups()].filter((from) => from === "all" || gamesToPick(from).length)));
 
 export const sourceName = (from) => (
   { all: "Whole library", [UNPLAYED]: "Not played yet" }[from] || groupName(from));
@@ -256,7 +266,7 @@ export const toCheck = () => once("check", () => (
 // -- words ----------------------------------------------------------------
 
 export const groupName = (group) => (
-  { all: "All games", favourites: "Favourites", ...OTHERS }[group]
+  { all: "All games", favourites: "Favourites", ...OTHERS, [LYING]: "Not played for 3 months" }[group]
     || (statusOf(group) ? statusName(statusOf(group)) : group));
 
 export const countOf = (n, what = "game") => `${n} ${what}${n === 1 ? "" : "s"}`;
@@ -284,8 +294,10 @@ export const playedLine = (game) => hours(game)
   || (game.last ? `Last played ${lastPlayed(game)}` : "Not played yet");
 
 /** "1 h 12 min", for a game that is running. */
-export function playingFor(game) {
-  const minutes = Math.max(0, Math.floor((Date.now() / 1000 - game.since) / 60));
+export const playingFor = (game) => duration(Date.now() / 1000 - game.since);
+
+export function duration(seconds) {
+  const minutes = Math.max(0, Math.floor(seconds / 60));
   if (minutes < 60) return `${minutes} min`;
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
@@ -298,7 +310,7 @@ export const sizeOf = ({ bytes }) => (
 
 /** Hue and strength, from DESIGN.md. Groups people make use the second list. */
 const GROUP_COLOURS = {
-  all: [262, 0.018], favourites: [12, 0.15], pick: [270, 0.012],
+  all: [262, 0.018], favourites: [12, 0.15], pick: [270, 0.012], stats: [256, 0.07],
   Story: [28, 0.13], Competitive: [48, 0.12], Multiplayer: [345, 0.14],
   Friendslop: [300, 0.15], "Racing & driving": [256, 0.13], "Chill & building": [190, 0.08],
   Survival: [148, 0.1], "Souls games": [270, 0.025], "Rhythm & aim": [72, 0.1],

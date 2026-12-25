@@ -18,17 +18,21 @@ LIMITS = {"move": 8, "move in All games": 8, "next group": 16, "open All games":
           "type a letter": 16, "heart": 16, "tick a game": 16, "open a game": 16,
           "back from a game": 16, "start Pick for me": 16, "skip Pick for me": 16,
           "open the covers": 16, "move in the covers": 8,
-          "open Free up space": 16, "move in Free up space": 8}
+          "open Free up space": 16, "move in Free up space": 8, "open Home": 16, "open Stats": 16,
+          "change the period": 16, "move in Stats": 8, "show all": 16, "open the year": 16, "turn a page": 16}
 
 
 class SpeedTest(PageCase):
-    def measure(self, screen, view, tiles="normal", text="normal"):
+    def measure(self, screen, view, tiles="normal", text="normal", check="speed"):
         chosen = {"screens": {str(screen[0] * screen[2]): {"tiles": tiles, "text": text}}}
-        got = self.check("speed", screen, view=chosen)
+        got = self.check(check, screen, view=chosen, sessions=check == "statsSpeed")
         self.assertEqual(got["sizes"], f"{view} {tiles} {text}")
         print(f"\n{got['sizes']}, slowest 5% in ms: {got['ms']}")
         self.assertEqual(got["view"], view)
-        self.assertEqual(got["held"], {"updates": 10, "missed": 0, "steps": True, "stayed": True})
+        if check == "speed":
+            self.assertEqual(got["held"], {"updates": 10, "missed": 0, "steps": True, "stayed": True})
+        else:
+            self.assertTrue(got["stayed"])
         if not os.environ.get("CI"):
             slow = {name: ms for name, ms in got["ms"].items() if ms > LIMITS[name]}
             self.assertEqual(slow, {})
@@ -50,6 +54,12 @@ class SpeedTest(PageCase):
 
     def test_the_couch_with_large_tiles_and_text(self):
         self.measure(COUCH_4K, "couch", "large", "large")
+
+    def test_stats_on_the_desk(self):
+        self.measure(DESK, "desk", check="statsSpeed")
+
+    def test_stats_on_the_couch_with_large_tiles_and_text(self):
+        self.measure(COUCH_4K, "couch", "large", "large", check="statsSpeed")
 
 
 if __name__ == "__main__":

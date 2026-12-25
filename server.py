@@ -34,6 +34,7 @@ import exefind
 import groups
 import launch as launcher
 import pictures
+import playstats
 import playtime
 import scan
 import steamhours
@@ -108,6 +109,7 @@ def _load(rescan):
 
 def _load_once(rescan):
     STATE["cfg"] = config.load()
+    remember_names()   # before a scan drops a game that was uninstalled
     if rescan or not os.path.exists(config.LIBRARY_JSON):
         payload = scan.run()
     else:
@@ -120,6 +122,7 @@ def _load_once(rescan):
         # in the file already, but the scan may have read it before that.
         STATE["library"] = payload
         place_in_groups(config.read_json(config.OVERRIDES_JSON, {}))
+    remember_names()
     return payload
 
 
@@ -154,6 +157,22 @@ def _history(stats, game, steam):
     # playtime_minutes is Steam's figure too, from the Web API, for one account only.
     return (seconds or (game.get("playtime_minutes") or 0) * 60,
             max(last, game.get("last_played") or 0) or None)
+
+
+def stats_payload():
+    """What the sessions add up to. All time has Steam's hours too, for games in the library."""
+    tracker = STATE["tracker"]
+    stats = tracker.stats() if tracker else {}
+    games = STATE["library"].get("games", [])
+    steam = steamhours.read(STATE["cfg"])
+    all_time = {g["id"]: _history(stats, g, steam)[0] for g in games
+                if g.get("type", "game") == "game" and not g.get("hidden")}
+    return playstats.summary(stats, games, all_time)
+
+
+def remember_names():
+    if STATE["tracker"]:
+        playstats.remember_names(STATE["tracker"].stats(), STATE["library"].get("games", []))
 
 
 def games_payload():
@@ -1058,6 +1077,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == "/api/space":
             return self._send(200, space_payload())
+
+        if route == "/api/stats":
+            return self._send(200, stats_payload())
 
         if route == "/api/settings":
             return self._send(200, settings_payload())

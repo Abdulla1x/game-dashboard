@@ -15,6 +15,7 @@ import { all, hiddenGames, home, letters } from "./screens.js";
 import { folders, loadSettings, lookForFolders, settings } from "./settings-screens.js";
 import { choose as chooseSize, clamp, fit, size } from "./sizes.js";
 import { play, volumeChanged } from "./sounds.js";
+import { askStats, rehearseStats } from "./stats.js";
 
 export const stage = document.getElementById("stage");
 const views = document.getElementById("views");
@@ -29,9 +30,9 @@ const stack = [homeView];
 export const topView = () => stack.at(-1);
 export const isOpen = (view) => stack.includes(view);
 
-/** Whether a game's page can be seen. Its art leaves no room for what is on the bar. */
+/** Whether a game's page or a summary can be seen. Its art leaves no room for what is on the bar. */
 export const showsGame = () => stack.some((view) => (
-  view.name === "game" && !view.el.classList.contains("off")));
+  ["game", "year"].includes(view.name) && !view.el.classList.contains("off")));
 
 /** Show the top screen, and whatever a menu or a page that is still opening lies over. */
 function showStack() {
@@ -120,6 +121,15 @@ export function openAll() {
   open(allView);
 }
 
+/** All games with only one of its lists. Back goes to the screen it was opened from. */
+export function openList(group) {
+  if (isOpen(allView)) goHome();
+  allView.group = group;
+  allView.sort = "name";
+  allView.restart();
+  open(allView);
+}
+
 /** The page of one group, or "favourites". */
 export function openGroup(group) {
   const view = new View("group", groupPage);
@@ -193,9 +203,13 @@ export function openCheck() {
   open(new View("check", checkLibrary));
 }
 
-/** Next or previous group on Home and on a group's page, letter in All games. */
+/** Next or previous group on Home and on a group's page, letter in All games, page of a summary. */
 export function jump(step) {
   const view = topView();
+  if (view.turn) {
+    view.turn(step);
+    return;
+  }
   if (view.name === "group") {
     const groups = ["favourites", ...shownGroups()];
     const at = groups.indexOf(view.group);   // -1 for a hidden one
@@ -288,6 +302,14 @@ export function settingsChanged() {
     .forEach((view) => view.layOut());
 }
 
+/** What these screens show changed, and it is not in the library. */
+export function drawAgain(names) {
+  for (const view of stack.filter(({ name }) => names.includes(name))) {
+    if (view.el.classList.contains("off")) view.laidOut = "";   // when it is shown again
+    else view.layOut();
+  }
+}
+
 // -- when the window or the library changes -------------------------------
 
 const visibleViews = () => stack.filter((view) => !view.el.classList.contains("off"));
@@ -355,6 +377,7 @@ function prepareHidden() {
     }
     homeView.refresh();
     dealAhead();
+    askStats().then(() => requestIdleCallback(rehearseStats));
   }, { timeout: 1500 });
 }
 

@@ -66,6 +66,8 @@ const HINTS = {
   check: [["ok", "Choose"], BACK],
   space: [["ok", "Choose"], BACK],
   covers: [["ok", "Choose"], BACK, SEARCH],
+  stats: [["ok", "Choose"], BACK, SEARCH, GROUPS],
+  year: [["ok", "Choose"], BACK, ["jump", "Turn the page"]],
   game: [["ok", "Choose"], BACK, FAVOURITE, SEARCH, GROUPS],
   start: [["ok", "Choose"], BACK],
   pick: [["ok", "Choose"], BACK, ["pick", "Pick again"], FAVOURITE, GROUPS],
