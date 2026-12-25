@@ -26,8 +26,9 @@ class SettingsPageTest(PageCase):
             "known": ["keys", "That folder is in the list already."], "refused": "keys",
             "added": True, "itsGame": 301, "staysInTheList": False, "oneGame": ["T:\\Alone"],
             "fits": [], "sameScreen": True, "count": "3 folders"})
-        # The second folder came during the first scan, so another one had to follow.
-        self.assertEqual(new_page.scans[:2], [[games], [games, drive]])
+        # The second folder came around the first scan, and must not be left out. Which scan has
+        # it depends on the machine: SavingTest covers the order.
+        self.assertIn([games, drive], new_page.scans)
 
     def test_a_key_is_never_shown_sent_back_or_logged(self):
         log = io.StringIO()
