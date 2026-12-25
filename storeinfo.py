@@ -8,6 +8,7 @@ Every answer is cached. A failed request is never cached and never replaces an a
 already have, because it says nothing about the game.
 """
 
+import http.client
 import json
 import os
 import threading
@@ -29,7 +30,7 @@ _SEARCH = "https://steamcommunity.com/actions/SearchApps/{term}"
 _STORE_SEARCH = "https://store.steampowered.com/api/storesearch/?term={term}&cc=us&l=en"
 _ITEMS = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={query}"
 _TAGS = "https://api.steampowered.com/IStoreService/GetTagList/v1/?language=english"
-_ASSETS = "https://shared.cloudflare.steamstatic.com/store_item_assets/"
+ASSETS = "https://shared.cloudflare.steamstatic.com/store_item_assets/"
 
 _UA = {"User-Agent": "Mozilla/5.0 (compatible; game-dashboard/1.0)"}
 _BATCH = 50
@@ -37,8 +38,29 @@ _REFRESH = 30 * 86400   # tags drift, and a game missing from Steam may arrive l
 _WORKERS = 4
 _BUDGET = 60.0          # seconds of searching per scan; the rest waits for the next one
 
+_MAX_PICTURE = 20 << 20
+
 _lock = threading.Lock()
 _tag_names = {}
+
+
+class Unreachable(OSError):
+    """No answer, which says nothing about whether the thing exists."""
+
+
+def download(url, timeout=25):
+    """The bytes at `url`, or None when the server says there is nothing there."""
+    try:
+        req = urllib.request.Request(url, headers=_UA)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            payload = resp.read(_MAX_PICTURE + 1)
+    except urllib.error.HTTPError as exc:
+        if exc.code in (403, 404, 410):
+            return None
+        raise Unreachable(f"{exc.code} for {url[:70]}")
+    except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
+        raise Unreachable(f"{exc} for {url[:70]}")
+    return payload if 1024 <= len(payload) <= _MAX_PICTURE else None
 
 
 def fetch_json(url, timeout=15):
@@ -57,23 +79,30 @@ def _read(path):
     return data if isinstance(data, dict) else {}
 
 
-def _fresh(entry):
+def fresh(entry):
     return isinstance(entry, dict) and time.time() - (entry.get("t") or 0) < _REFRESH
 
 
 # -- app details ---------------------------------------------------------
 
 
+def _described(entry):
+    """True for a fresh answer that has every field used today. Older ones lack `heroes`."""
+    return fresh(entry) and ("title" not in entry or "heroes" in entry)
+
+
 def _describe(item, tag_names):
     assets = item.get("assets") or {}
     template = assets.get("asset_url_format") or ""
-    covers = [_ASSETS + template.replace("${FILENAME}", assets[name])
-              for name in ("library_capsule_2x", "library_capsule")
-              if template and assets.get(name)]
+
+    def addresses(*names):
+        return [ASSETS + template.replace("${FILENAME}", assets[name])
+                for name in names if template and assets.get(name)]
     return {
         "title": titles.clean(item.get("name")),
         "game": item.get("type") == 0,
-        "covers": covers,
+        "covers": addresses("library_capsule_2x", "library_capsule"),
+        "heroes": addresses("library_hero_2x", "library_hero"),
         "tags": [tag_names[t] for t in item.get("tagids") or [] if t in tag_names],
         "t": int(time.time()),
     }
@@ -92,7 +121,7 @@ def items(appids):
     """{appid: details} for as many of `appids` as Steam describes."""
     wanted = sorted({int(a) for a in appids if a})
     cache = _read(ITEMS_JSON)
-    missing = [a for a in wanted if not _fresh(cache.get(str(a)))]
+    missing = [a for a in wanted if not _described(cache.get(str(a)))]
 
     if missing:
         tag_names = _tags()
@@ -171,7 +200,7 @@ def match(wanted):
     cache = _read(MATCHES_JSON)
     todo = {}
     for name, exe in wanted:
-        if titles.key(name) and not _fresh(cache.get(titles.key(name))):
+        if titles.key(name) and not fresh(cache.get(titles.key(name))):
             todo.setdefault(titles.key(name), (name, exe))
 
     deadline = time.monotonic() + _BUDGET
@@ -188,9 +217,9 @@ def match(wanted):
         print(f"[steam] looking up {len(todo)} name(s)")
         with ThreadPoolExecutor(_WORKERS) as pool:
             answers = dict(zip(todo, pool.map(look_up, todo.values())))
-        fresh = {k: dict(v, t=int(time.time())) for k, v in answers.items() if v}
+        found = {k: dict(v, t=int(time.time())) for k, v in answers.items() if v}
         with _lock:
-            cache = {**_read(MATCHES_JSON), **fresh}
+            cache = {**_read(MATCHES_JSON), **found}
             config.write_json(MATCHES_JSON, cache)
 
     return {name: cache[titles.key(name)] for name, _ in wanted

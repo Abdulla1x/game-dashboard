@@ -1,0 +1,41 @@
+/* A plain page to check the prepared pictures. Colours and corners from DESIGN.md. */
+* { box-sizing: border-box; margin: 0; }
+body {
+  background:
+    radial-gradient(70% 90% at 14% -10%, #26304a, #0000),
+    radial-gradient(60% 80% at 100% 0, #2b2140, #0000),
+    #0b0c10;
+  background-attachment: fixed;
+  color: #fff;
+  font: 18px/1.4 "Archivo", "Segoe UI", sans-serif;
+  padding: 40px 48px;
+}
+h1 { font-size: 42px; font-weight: 800; letter-spacing: -.02em; }
+header { margin-bottom: 32px; }
+header p, dt { color: #c4c4c4; }
+main { display: grid; grid-template-columns: repeat(auto-fill, minmax(840px, 1fr)); gap: 24px; }
+article {
+  display: grid;
+  grid-template-columns: 180px 480px 1fr;
+  gap: 20px;
+  height: 294px;
+  padding: 12px;
+  border-radius: 20px;
+  background: var(--page, #1b1b1b);
+  contain: strict;
+}
+.cover, .scene { height: 270px; border-radius: 14px; background: var(--average, #1d1d1d); }
+.cover { width: 180px; object-fit: cover; }
+.scene { position: relative; overflow: hidden; }
+.scene > img { width: 100%; height: 100%; object-fit: cover; }
+.scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, #000c, #0000 70%);
+}
+.title { position: absolute; z-index: 1; left: 20px; bottom: 18px; right: 20px; }
+.title img { display: block; filter: drop-shadow(0 3px 14px #000a); }
+.title b { font-size: 34px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+h2 { font-size: 22px; line-height: 1.2; margin-bottom: 10px; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 15px; }

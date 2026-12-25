@@ -231,6 +231,8 @@ playtime back.
 `type` is `game`, `launcher` or `tool`. `groups` replaces the automatic groups, and an empty
 list means none.
 
+`"logo": false` shows a game's name as text on the new page, for a logo that is wrong.
+
 `companions` lists the ids of entries to launch alongside a game. A hand-written one may
 name anything; the picker in the UI only offers what is installed.
 
@@ -315,6 +317,8 @@ titles.py       decides whether two titles are the same game
 storeinfo.py    what Steam knows: app ID, title, cover address, tags
 groups.py       the mood groups, and which tags lead to them
 art.py          cover art resolution
+pictures.py     originals for the new page's pictures, and checks on the prepared ones
+msstore.py      cover and wide art from the Microsoft Store
 peicon.py       largest icon out of a PE binary, and PNG encode/decode
 epicauth.py     one-time Epic sign-in
 playtime.py     which game is running, and its sessions
@@ -324,6 +328,7 @@ vdf.py          Valve KeyValues parser
 winpath.py      Windows/WSL path translation
 winshell.py     PowerShell bridge
 web/            index.html, app.js, review.html, review.js, style.css
+web/new/        the new page, so far a test page for its pictures at /new
 tests/          unittest suite, no external dependencies
 data/           generated: library.json, overrides.json, art/, tokens (gitignored)
 ```
