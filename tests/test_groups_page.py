@@ -59,7 +59,7 @@ class TypingTest(PageCase):
 
     def test_searching_with_the_keyboard(self):
         self.assertEqual(self.check("searching"), {
-            "opened": "search", "found": True, "space": "rapid t", "nothing": True,
+            "slash": ["search", ""], "opened": "search", "found": True, "space": "rapid t", "nothing": True,
             "heldBackspace": ["search", ""], "back": True, "group": ["group", "Survival"],
             "backToTheResults": "surv", "escape": True, "fromAllGames": "search",
             "spaceIsAFavourite": True, "all": "all"})

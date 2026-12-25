@@ -26,7 +26,7 @@ export function openActions(id) {
     const mine = isMine(game);
     return [
       game.userAdded && { key: "edit", title: "Edit", press: () => openAddApp(game) },
-      mine && { key: "with", title: "Launch with", press: () => openWith(id),
+      game.here && { key: "with", title: "Launch with", press: () => openWith(id),
         value: mates.length ? `${mates.length} ${mates.length === 1 ? "app" : "apps"}` : "Nothing else" },
       game.hasFolder && { key: "program", title: "Choose the program",
         value: game.programChosen ? fileOf(game.program) : "Automatic", press: () => openPrograms(game) },
@@ -34,7 +34,9 @@ export function openActions(id) {
       !game.userAdded && { key: "rename", title: "Rename", press: () => rename(game) },
       { key: "cover", title: "Own cover", value: game.ownCover ? fileOf(game.ownCover) : "None",
         press: () => chooseCover(game) },
-      mine && { key: "steam", title: "Steam match", value: game.storeTitle || "None", press: () => matchSteam(game) },
+      // Launchers and tools have no title from Steam, only the number that decides their cover.
+      { key: "steam", title: "Steam match", value: game.storeTitle || String(game.appid || "None"),
+        press: () => matchSteam(game) },
       game.hasFolder && { key: "folder", title: "Open folder", press: () => openFolder(game) },
       { key: "kind", title: "Kind", value: KIND_NAMES[game.type], press: () => openKind(id) },
       mine && moodsChosen(game) && { key: "moods", title: "Use the automatic groups",

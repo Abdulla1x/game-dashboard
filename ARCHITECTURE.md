@@ -140,7 +140,7 @@ Everything chosen is in `overrides.json`, so a scan re-applies it like any other
 `POST /api/games` changes many games at once: `{ids, favourite, add, remove}`. `POST /api/groups`
 makes, renames, deletes, hides and orders groups. Both only accept ids that are in the library
 and groups that exist. `/api/games` sends `groups` as plain names without the hidden ones, which
-is all today's page needs, and the rest as `group_details`.
+is all the old page needs, and the rest as `group_details`.
 
 ## Cover art (`art.py`)
 
@@ -169,7 +169,7 @@ not produce flat grey cards.
 
 ## Prepared pictures (`pictures.py`, `web/new/`)
 
-The new page needs a small cover, a wide scene, a trimmed logo and a page colour for every
+The page needs a small cover, a wide scene, a trimmed logo and a page colour for every
 installed game. What is not an installed game (`_kinds`) only gets the cover, and the page asks for
 those last. The standard library cannot resize an image, so the work is split. The server
 finds the originals, a worker in the page prepares them, and the server checks and stores the
@@ -204,9 +204,16 @@ does not compete with the page's own animation for the graphics card.
 - **A body over the limit gets a 413 and a closed connection.** Left unread on a kept-alive
   connection, its bytes would be taken for the next request.
 
-## The new page (`web/new/`)
+## The page (`web/new/`)
 
-Built beside today's page at `/new` until it can do everything that one does. DESIGN.md says how
+The main page since December 2026. The one from before (`web/index.html`, `app.js`, `review.html`)
+is at `/old` for a short while and goes away after that. `/new`, where this one was built, leads to
+`/` with a temporary redirect, because a browser never forgets a permanent one. The files keep
+their `/new/` addresses for now. **The shortcut has to open the bare address**: the taskbar
+recognises the window by it. That window has no address bar, so Settings has a row for the old
+page, and the old page has a link back.
+
+DESIGN.md says how
 it looks and behaves; this is what the code relies on.
 
 | File | Job |
@@ -329,7 +336,7 @@ stand for everything up to its last-played time and adds only what came after. T
 worked out when it is read. `playtime.json` holds only what the dashboard saw itself, so
 Steam's hours can never be added to it twice.
 
-## The grid must not be rebuilt
+## The old page's grid must not be rebuilt
 
 `web/app.js` reuses one DOM node per game id. This is not a micro-optimisation: wiping the
 grid recreates every `<img>`, and a fresh `<img>` paints its empty background before the

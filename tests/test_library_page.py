@@ -29,7 +29,9 @@ class LibraryPageTest(PageCase):
             "heart": "Install it first. Favourites are for games you have here.",
             "asks": ["game", "Sure? Open Steam"], "takenBack": "Install",
             "installs": ["Opening Steam", "Install Absent Harbour there."], "backTo": "game",
-            "launcher": ["Open", "More"], "more": ["program", "rename", "cover", "folder", "kind", "hide"],
+            "launcher": ["Open", "More"], "more": ["with", "program", "rename", "cover", "steam", "folder", "kind", "hide"],
+            "moreOfAbsent": ["rename", "cover", "steam", "kind", "hide"],
+            "launcherHas": ["1 app", "12345"],
             "nowAGame": [True, "menu", "Now one of your games"], "pageGrew": True, "saved": True})
         self.assertEqual(new_page.started, ["Absent Harbour"])
 
