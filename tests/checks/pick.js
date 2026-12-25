@@ -166,7 +166,8 @@ export async function pickingFrom() {
   out.matches = Object.entries(matches).filter(([, fine]) => !fine);
   out.sources = Object.keys(matches).length;
   from("\tstatus finished");
-  out.finished = [...many(6)].sort().join() === [1, 2, 3].map(id).sort().join();
+  // Often enough that chance cannot leave one of the three out.
+  out.finished = [...many(40)].sort().join() === [1, 2, 3].map(id).sort().join();
   from("\tunplayed");
   out.unplayed = [...many(12)].every((one) => !gameOf(one).last && !gameOf(one).seconds);
 
