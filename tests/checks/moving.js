@@ -45,7 +45,8 @@ export function untidy() {
     if (pixels < smallest) found.push(`${data.trim().slice(0, 20)}: ${pixels.toFixed(1)} px`);
   }
   for (const face of document.querySelectorAll(
-    ".filter .face, .row .face, .button .face, .panel h2, .field, .action b, .action p")) {
+    ".filter .face, .row .face, .button .face, .panel h2, .field, .action b, .action p, " +
+    ".command .face, .facts h1 b, .facts dd, .view-start .text b")) {
     if (!face.checkVisibility({ visibilityProperty: true })) continue;
     if (face.scrollWidth > face.clientWidth + 1 || face.scrollHeight > face.clientHeight + 1) {
       found.push(`cut off: ${face.textContent.trim().slice(0, 30)}`);
@@ -68,6 +69,16 @@ export function untidy() {
   }
   const [hints, buttons] = ["hints", "buttons"].map((id) =>
     document.getElementById(id).getBoundingClientRect());
+  const strip = document.getElementById("playing");
+  if (strip.checkVisibility()) {
+    const name = strip.querySelector("b").getBoundingClientRect();
+    const box = strip.getBoundingClientRect();
+    if (box.left < hints.right - 1 || (buttons.width && box.right > buttons.left)
+        || box.right > innerWidth - 40 * size.scale) found.push("the strip meets something");
+    if (name.width < 100 * size.scale) found.push("the strip has no room for a name");
+  }
+  const lists = [...document.querySelectorAll(".view-game:not(.off) .facts")];
+  if (lists.some((el) => el.getBoundingClientRect().top < 0)) found.push("the facts reach the top");
   if (hints.right > innerWidth - 90 * size.scale) found.push("hints reach the edge");
   if (buttons.width && hints.right > buttons.left) found.push("hints meet the buttons");
   return found;
@@ -76,7 +87,7 @@ export function untidy() {
 export async function screens() {
   const out = { view: size.layout.name, tiles: {}, problems: [] };
   for (const [name, open] of Object.entries(SCREENS)) {
-    open();
+    await open();
     await frames(3);
     const { tiles } = topView();
     out.tiles[name] = tiles.size;
@@ -86,6 +97,16 @@ export async function screens() {
     for (const problem of untidy()) out.problems.push(`${name}: ${problem}`);
   }
   return out;
+}
+
+/** The same with games running, one of them with a long name. */
+export async function screensWhilePlaying() {
+  await change((games) => [6, 5, 8].forEach((i, place) => {
+    const game = games.find((g) => g.id === `folder:T--${i}`);
+    game.playing_since = Date.now() / 1000 - 50_000 + place;
+    if (i === 8) game.name = "The Extraordinarily Long Chronicle of a Game: Definitive Edition";
+  }));
+  return screens();
 }
 
 export async function goingBack() {
@@ -126,7 +147,7 @@ export async function goingBack() {
   out.recentFirst = listed(topView())[0].id === gamesOf("all")[0].id;
   press("Escape");
   out.enterOnAGame = (view.goTo(key), press("Enter"),
-    topView() === view && document.getElementById("message").classList.contains("on"));
+    topView().name === "game" && topView().gameId === view.tiles.get(key).game.id);
   return out;
 }
 

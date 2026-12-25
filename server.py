@@ -120,7 +120,7 @@ def _history(stats, game, steam):
 
 def games_payload():
     tracker = STATE["tracker"]
-    active = tracker.active_ids() if tracker else set()
+    playing = tracker.playing() if tracker else {}
     stats = tracker.stats() if tracker else {}
     steam = steamhours.read(STATE["cfg"])
 
@@ -130,7 +130,8 @@ def games_payload():
         art_kind, art_version = art.cache_state(game, STATE["cfg"])
         out.append({
             **game,
-            "running": game["id"] in active,
+            "running": game["id"] in playing,
+            "playing_since": playing.get(game["id"]),
             "art_kind": art_kind,
             "art_version": art_version,
             "pictures": pictures.state(game, STATE["cfg"]),
@@ -1337,10 +1338,10 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, {"ok": True, "override": rule})
 
     def _change_games(self, payload):
-        """Favourites and groups of many games at once: {ids, favourite, add, remove}.
+        """Favourites, play status and groups of many games: {ids, favourite, status, add, remove}.
 
-        One write however many games there are. library.json is left alone, because groups and
-        favourites are worked out again from the rules whenever it is read.
+        One write however many games there are. library.json is left alone, because all of these
+        are worked out again from the rules whenever it is read. An empty status means none.
         """
         ids = payload.get("ids")
         if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
@@ -1348,6 +1349,9 @@ class Handler(BaseHTTPRequestHandler):
         favourite = payload.get("favourite")
         if favourite not in (None, True, False):
             raise Invalid("favourite must be true or false")
+        status = payload.get("status")
+        if status not in (None, "") + scan.STATUSES:
+            raise Invalid("status must be one of: " + ", ".join(scan.STATUSES))
         with editing_overrides() as overrides:
             add, remove = (_v_groups(payload.get(k) or []) for k in ("add", "remove"))
             # As in _override: only games that exist, which keeps the reserved lists out of reach.
@@ -1362,6 +1366,10 @@ class Handler(BaseHTTPRequestHandler):
                     rule["favourite"] = True
                 elif favourite is False:
                     rule.pop("favourite", None)
+                if status:
+                    rule["status"] = status
+                elif status == "":
+                    rule.pop("status", None)
                 groups.tidy(overrides, game_id)
             config.write_json(config.OVERRIDES_JSON, overrides)
             place_in_groups(overrides)

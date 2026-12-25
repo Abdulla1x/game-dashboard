@@ -169,13 +169,14 @@ def state(game, cfg):
 
     Called for every game on every /api/games, so it reads memory only.
     """
-    if not wanted(game):
+    # A hidden game keeps what it has, so its own page still looks right. Nothing is prepared.
+    if not wanted({**game, "hidden": False}):
         return None
     with _lock:
         records = dict(_records().get(game["id"]) or {})
     kinds = [k for k in KINDS if not (k == "logo" and game.get("no_logo"))]
-    out = {"todo": [k for k in kinds
-                    if _due(records.get(k) or {}, k, stamp(game, cfg, k))]}
+    out = {"todo": [k for k in kinds if wanted(game)
+                    and _due(records.get(k) or {}, k, stamp(game, cfg, k))]}
     for kind in kinds + ["wide"]:
         record = records.get(kind) or {}
         if record.get("file"):

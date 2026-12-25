@@ -1,12 +1,16 @@
 // What the checks share: pressing keys, faking controllers, changing the library.
 
 import { watchChanges } from "/new/changes.js";
+import { openActions } from "/new/game-actions.js";
+import { openGroupsOf, openStatus } from "/new/game-page.js";
 import { openAddGames, openEditGroups } from "/new/group-screens.js";
-import { library } from "/new/library.js";
+import { gameOf, library } from "/new/library.js";
 import { update } from "/new/main.js";
 import {
-  back, goHome, openAll, openBoard, openGroup, openSettings, showFilter, topView,
+  goHome, openAll, openBoard, openGame, openGroup, openSettings, topView,
 } from "/new/navigate.js";
+import { showFilter } from "/new/screens.js";
+import { startGame } from "/new/start-game.js";
 import { askName, openSearch } from "/new/typing.js";
 
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -38,10 +42,13 @@ export async function until(condition) {
 export async function saved() {
   await saved.quiet();
   const now = await (await fetch("/api/games")).json();
-  const ours = new Map(library.games.map((g) => [g.id, g]));
+  const ours = new Map([...library.games, ...library.hidden].map((g) => [g.id, g]));
   return JSON.stringify(now.group_details) === JSON.stringify(library.groups)
     && now.games.length === ours.size && now.games.every((game) => (
       game.favourite === ours.get(game.id).favourite
+      && (game.status || "") === ours.get(game.id).status
+      && Boolean(game.hidden) === ours.get(game.id).hidden
+      && (game.companions || []).join() === ours.get(game.id).companions.join()
       && game.groups.join() === ours.get(game.id).groups.join()));
 }
 saved.quiet = () => until(() => watchChanges()());
@@ -49,6 +56,14 @@ saved.quiet = () => until(() => watchChanges()());
 export const DUALSENSE = "DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)";
 
 export const shelves = () => topView().bands.filter((band) => band.group);
+
+const gamePage = (i) => { goHome(); openGame(gameOf(`folder:T--${i}`)); };
+const under = (i, open) => { gamePage(i); open(`folder:T--${i}`); };
+const more = (key) => {
+  under(5, openActions);
+  topView().goTo(`menu:${key}`);
+  press("Enter");
+};
 
 /** Every screen there is, each opened from Home. */
 export const SCREENS = {
@@ -65,6 +80,18 @@ export const SCREENS = {
   "name a group": () => { goHome(); askName("Name the new group", "x", () => {}); },
   menu: () => { openAll(); showFilter(topView()); },
   settings: () => { goHome(); openSettings(); },
+  "a game with a logo": () => gamePage(5),
+  "a game with a name": () => gamePage(8),
+  "play status": () => under(5, openStatus),
+  "groups of a game": () => under(5, openGroupsOf),
+  more: () => under(5, openActions),
+  "launch with": () => more("with"),
+  "choose the program": () => more("program"),
+  "own cover": () => more("cover"),
+  "did not start": async () => {
+    under(8, (id) => startGame(gameOf(id)));
+    await until(() => topView().state !== "asking");
+  },
 };
 
 // -- the library, as the server would send it -----------------------------

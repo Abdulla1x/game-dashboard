@@ -159,9 +159,14 @@ class Tracker:
         with self._lock:
             return dict(self._data)
 
-    def active_ids(self):
+    def playing(self):
+        """{game id: when its session started} for everything that is running."""
         with self._lock:
-            return set(self._open) - self._recovered
+            return {game_id: int(session["start"]) for game_id, session in self._open.items()
+                    if game_id not in self._recovered}
+
+    def active_ids(self):
+        return set(self.playing())
 
     # -- internals -------------------------------------------------------
 

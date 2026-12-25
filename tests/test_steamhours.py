@@ -128,7 +128,7 @@ class PayloadTest(SteamHoursCase):
         record = {"id": "x", "name": "X", "source": "steam", "steam_appid": 10, **game}
         tracker = mock.Mock()
         tracker.stats.return_value = {"x": stats} if stats else {}
-        tracker.active_ids.return_value = set()
+        tracker.playing.return_value = {}
         with mock.patch.dict(server.STATE, {"library": {"games": [record]}, "cfg": self.cfg,
                                             "tracker": tracker}), \
                 mock.patch.object(art, "cache_state", return_value=("card", "1")):

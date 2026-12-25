@@ -4,12 +4,14 @@
 import { choices } from "./choices.js";
 import { element } from "./html.js";
 import { FOUR_BUTTONS, PLAYSTATION } from "./icons.js";
-import { topView } from "./navigate.js";
+import { playingFor, playingGames } from "./library.js";
+import { showsGame, topView } from "./navigate.js";
 import { letters } from "./screens.js";
 
 const stage = document.getElementById("stage");
 const hints = document.getElementById("hints");
 const buttons = document.getElementById("buttons");
+const playing = document.getElementById("playing");
 const toast = document.getElementById("message");
 
 /** What was used last: "key", "mouse" or "pad", and which kind of controller. */
@@ -55,11 +57,17 @@ const HINTS = {
   keys: [["ok", "Type"], ["back", "Close"], ["favourite", "Delete"], ["search", "Space"]],
   menu: [["ok", "Choose"], ["back", "Close"]],
   settings: [["ok", "Change"], BACK],
+  hidden: [["ok", "Open"], BACK, GROUPS],
+  game: [["ok", "Choose"], BACK, FAVOURITE, SEARCH, GROUPS],
+  start: [["ok", "Choose"], BACK],
 };
 
 /** The hints of a screen. With a keyboard, a screen for typing uses some keys as letters. */
 function hintsFor(view, kind) {
-  const list = HINTS[view.name].filter(([action]) => action !== "jump" || !view.recentFirst);
+  let list = HINTS[view.name].filter(([action]) => action !== "jump" || !view.recentFirst);
+  if (view.name === "menu" && view.typing) list = [...list, SEARCH];
+  if (playingGames().length) list = list.slice(0, 5);   // the name of the game needs the room
+  if (view.onAnyPress && !view.selected) list = [BACK];   // nothing to choose yet
   if (kind !== "key" || !view.typing) return list;
   if (view.name === "keys") {
     return [["ok", view.asks ? "Save" : "Type"], ["back", "Delete"], ["leave", "Close"]];
@@ -81,6 +89,8 @@ export function drawBar() {
   const html = hintsFor(view, kind)
     .map(([action, text]) => `<span>${KEYS[kind][action]}${text}</span>`).join("");
   stage.dataset.input = input.kind;
+  stage.classList.toggle("shows-game", showsGame());
+  drawPlaying();
   if (html !== shownHints) {
     shownHints = html;
     hints.innerHTML = html;
@@ -88,12 +98,27 @@ export function drawBar() {
   if (view.name === "all") drawLetters(view);
 }
 
+/** The game that is running, and for how long. A press opens its page. */
+function drawPlaying() {
+  const [game, ...more] = playingGames();
+  playing.hidden = !game;
+  if (!game) return;
+  playing.dataset.playing = game.id;
+  playing.ariaLabel = `Playing now: ${game.name}`;
+  const [name, time] = playing.querySelectorAll("b, span");
+  const text = playingFor(game) + (more.length ? `, and ${more.length} more` : "");
+  if (name.textContent !== game.name) name.textContent = game.name;
+  if (time.textContent !== text) time.textContent = text;
+}
+
 let hiding = 0;
+/** Said for a moment above the bar. A long text stays longer. */
 export function message(text) {
   toast.textContent = text;
   toast.classList.add("on");
   clearTimeout(hiding);
-  hiding = setTimeout(() => toast.classList.remove("on"), 2200);
+  hiding = setTimeout(() => toast.classList.remove("on"),
+    2200 + Math.max(0, text.length - 40) * 45);
 }
 
 const ALPHABET = ["#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];

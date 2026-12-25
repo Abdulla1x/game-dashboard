@@ -246,6 +246,49 @@ class RoutesTest(ServerCase):
         self.ok("/api/groups", {"change": "delete", "name": "Ours"})
         self.assertEqual(list(self.saved()), ["groups"])   # no empty rules are left behind
 
+    def statuses(self):
+        _, answer = self.ask("/api/games")
+        return {g["name"]: g["status"] for g in answer["games"]}
+
+    def test_a_play_status_is_kept_until_it_is_cleared(self):
+        alpha, beta = self.id("Alpha"), self.id("Beta")
+        self.ok("/api/games", {"ids": [alpha], "status": "finished"})
+        self.ok("/api/games", {"ids": [alpha, beta], "status": "playing"})
+        self.ok("/api/games", {"ids": [alpha], "favourite": True})   # says nothing of the status
+        want = {"Alpha": "playing", "Beta": "playing", "Gamma": None}
+        self.assertEqual(self.statuses(), want)
+        self.ok("/api/override", {"id": alpha, "hidden": True})
+        self.ok("/api/override", {"id": alpha, "hidden": None})
+        self.assertEqual(self.statuses(), want)
+        server.load_library(True)
+        self.assertEqual(self.statuses(), want)
+        server.STATE.update(library={"games": []}, groups=[])
+        server.load_library()   # from the saved library, as after a restart
+        self.assertEqual(self.statuses(), want)
+
+        self.ok("/api/games", {"ids": [alpha, beta], "status": "", "favourite": False})
+        self.assertEqual(set(self.statuses().values()), {None})
+        self.assertEqual(self.saved(), {})
+
+    def test_a_hand_written_status_that_does_not_exist_is_no_status(self):
+        config.write_json(config.OVERRIDES_JSON, {self.id("Alpha"): {"status": "bored"},
+                                                  self.id("Beta"): {"status": ["playing"]}})
+        server.load_library(True)
+        self.assertEqual(set(self.statuses().values()), {None})
+
+    def test_the_automatic_program_comes_back_without_a_scan(self):
+        self.touch("T:\\Games\\Alpha\\Other.exe")
+        alpha = self.id("Alpha")
+        program = ("launch", "exe_path", "exe_name")
+        before = {k: server.find_game(alpha)[k] for k in program}
+        for exe in ("Other.exe", "T:\\Games\\Alpha\\Alpha.exe", "Other.exe"):
+            self.ok("/api/override", {"id": alpha, "exe": exe})
+        self.assertEqual(server.find_game(alpha)["launch"]["value"], "T:\\Games\\Alpha\\Other.exe")
+        server.load_library(True)
+        self.ok("/api/override", {"id": alpha, "exe": None})
+        self.assertEqual({k: server.find_game(alpha)[k] for k in program}, before)
+        self.assertNotIn("found_program", server.find_game(alpha))
+
     def test_what_a_request_may_not_change(self):
         self.ok("/api/games", {"ids": [self.id("Alpha")], "favourite": True})
         before = self.saved()
@@ -255,6 +298,9 @@ class RoutesTest(ServerCase):
             ("/api/games", {"ids": ["groups"], "favourite": True}),
             ("/api/games", {"ids": []}), ("/api/games", {"ids": "x"}), ("/api/games", {}),
             ("/api/games", {"ids": good, "favourite": "yes"}),
+            ("/api/games", {"ids": good, "status": "bored"}),
+            ("/api/games", {"ids": good, "status": ["want"]}),
+            ("/api/games", {"ids": good, "status": False}),
             ("/api/games", {"ids": good, "add": ["Nope"]}),
             ("/api/games", {"ids": good, "add": "Story"}),
             ("/api/groups", {}), ("/api/groups", {"change": "make"}),
@@ -308,7 +354,7 @@ class RoutesTest(ServerCase):
     def test_a_moved_game_takes_its_choices_along(self):
         self.ok("/api/groups", {"change": "make", "name": "Mine"})
         self.ok("/api/games", {"ids": [self.id("Alpha")], "favourite": True,
-                               "add": ["Mine", "Survival"]})
+                               "status": "dropped", "add": ["Mine", "Survival"]})
         old = os.path.join(self.tmp, "Games", "Alpha")
         os.makedirs(os.path.join(self.tmp, "Elsewhere"))
         os.rename(old, os.path.join(self.tmp, "Elsewhere", "Alpha"))
@@ -318,6 +364,7 @@ class RoutesTest(ServerCase):
         server.load_library(True)
         self.assertNotEqual(self.id("Alpha"), before)
         self.assertEqual(self.shown()[0]["Alpha"], (["Story", "Survival", "Mine"], True))
+        self.assertEqual(self.statuses()["Alpha"], "dropped")
 
     def test_nothing_is_saved_over_a_file_with_a_mistake_in_it(self):
         alpha = self.id("Alpha")
