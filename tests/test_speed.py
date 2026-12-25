@@ -41,15 +41,14 @@ class SpeedTest(PageCase):
             self.assertEqual({name: ms for name, ms in times.items() if ms > LIMITS[name]}, {})
 
     def in_every_theme(self, screen, view):
-        got = self.check("themesSpeed", screen, sessions=True)
-        self.assertEqual(got["view"], view)
-        self.assertEqual(list(got["ms"]), ["midnight", "forest", "ember", "ocean", "black"])
-        print()
-        for theme, times in got["ms"].items():
-            print(f"{got['sizes']}, {theme}, slowest 5% in ms: {times}")
-        for theme, times in got["ms"].items():
+        """A page for each theme, because all of them in one take GitHub's machines too long."""
+        for theme in ("midnight", "forest", "ember", "ocean", "black"):
             with self.subTest(theme):
-                self.judge(times)
+                got = self.check("themeSpeed", screen, view={"theme": theme}, sessions=True)
+                self.assertEqual((got["view"], got["theme"]), (view, theme))
+                print(f"\n{got['sizes']}, {theme}, slowest 5% in ms: {got['ms']}")
+                self.judge(got["ms"])
+            self.doCleanups()   # closes this browser, so that the next one has the PC to itself
 
     def test_the_desk(self):
         self.measure(DESK, "desk")
