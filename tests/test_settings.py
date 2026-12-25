@@ -100,7 +100,8 @@ class SavingTest(unittest.TestCase):
                 mock.patch.object(config, "LIBRARY_JSON", os.path.join(folder, "library.json")),
                 mock.patch.object(config, "OVERRIDES_JSON", os.path.join(folder, "overrides.json")),
                 mock.patch.object(server.scan, "run", run),
-                mock.patch.dict(server.STATE, {"scanning": False, "again": False, "library": {}})):
+                mock.patch.dict(server.STATE, {"scanning": False, "again": False, "library": {},
+                                               "cfg": {}, "tracker": None, "groups": []})):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -110,6 +111,10 @@ class SavingTest(unittest.TestCase):
                 return True
             threading.Event().wait(0.01)
         return False
+
+    def let_go_twice(self):
+        for _ in range(2):   # release(2) needs Python 3.9
+            self.go_on.release()
 
     def change(self, folder):
         self.assertIsNone(server.write_settings({"scan_roots": [folder]})[1])
@@ -121,13 +126,28 @@ class SavingTest(unittest.TestCase):
         self.change("D:\\Two")
         self.change("D:\\Three")
         self.assertEqual(len(self.seen), 1)   # never two at once
-        self.go_on.release(2)
+        self.let_go_twice()
         self.assertTrue(self.done())
         self.assertEqual(self.seen, [["D:\\One"], ["D:\\Three"]])
         self.assertEqual(server.STATE["library"]["generated"], 2)
 
+    def test_a_scan_that_ends_during_an_answer_is_not_missed(self):
+        """Old games with "not scanning" would leave the page waiting for half a minute."""
+        server.STATE.update(scanning=True, library={"games": [{"id": "old"}]})
+
+        def ends(game, cfg):
+            server.STATE.update(scanning=False, library={"games": [{"id": "new"}]})
+            return None
+
+        with mock.patch.object(server.pictures, "state", ends), \
+                mock.patch.object(server.art, "cache_state", lambda game, cfg: ("cover", "1")), \
+                mock.patch.object(server, "_history", lambda *of: (0, 0)), \
+                mock.patch.object(server.steamhours, "read", lambda cfg: {}):
+            answer = server.games_payload()
+        self.assertTrue(answer["scanning"] or answer["games"][0]["id"] == "new")
+
     def test_a_scan_that_fails_does_not_block_the_next(self):
-        self.go_on.release(2)
+        self.let_go_twice()
         with mock.patch("threading.excepthook"):
             self.change("E:\\Broken")
             self.assertTrue(self.done())

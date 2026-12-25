@@ -7,7 +7,7 @@ import { FOUR_BUTTONS, PLAYSTATION } from "./icons.js";
 import { ABSENT, TOOLS, gameOf, isMine, library, playingFor, playingGames } from "./library.js";
 import { showsGame, topView } from "./navigate.js";
 import { letters } from "./screens.js";
-import { chosen, size } from "./sizes.js";
+import { chosen } from "./sizes.js";
 
 const stage = document.getElementById("stage");
 const hints = document.getElementById("hints");
@@ -80,7 +80,7 @@ function hintsFor(view, kind) {
   if (view.name === "home" && !library.games.length) list = [["ok", "Choose"], GROUPS];
   // The last ones make room for the name of a running game, and for large text.
   const running = playingGames().length > 0;
-  const large = chosen().text === "large" && (running || size.layout.name === "couch");
+  const large = chosen().text === "large";
   list = list.slice(0, 7 - (running ? 2 : 0) - (large ? 1 : 0));
   if (view.onAnyPress && !view.selected) {
     list = view.name === "pick" ? [["ok", "Stop"]] : [BACK];   // nothing to choose yet

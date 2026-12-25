@@ -178,9 +178,14 @@ export async function firstStart() {
   await quiet();
   await frames(2);
   out.stillNone = [heading(), topView().tiles.size];
+  // Quicker than the server's answer about the settings.
+  const { fetch: normal } = window;
+  window.fetch = async (...asks) => {
+    if (asks[0] === "/api/settings") await wait(400);
+    return normal(...asks);
+  };
   choose("welcome:folders");
   out.opens = topView().name;
-  await until(() => topView().tiles.size > 2);
   choose("folders:add");
   paste("T:\\New");
   press("Enter");

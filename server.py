@@ -151,6 +151,9 @@ def _history(stats, game, steam):
 
 
 def games_payload():
+    # Before the games. The other way round, a scan that ends in between gives the old games as
+    # the final answer, and the page does not ask again for half a minute.
+    working = {"scanning": STATE["scanning"], "sizing": STATE["sizing"]}
     tracker = STATE["tracker"]
     playing = tracker.playing() if tracker else {}
     stats = tracker.stats() if tracker else {}
@@ -172,8 +175,7 @@ def games_payload():
         })
     return {
         "generated": STATE["library"].get("generated", 0),
-        "scanning": STATE["scanning"],
-        "sizing": STATE["sizing"],
+        **working,
         "groups": [g["name"] for g in STATE["groups"] if not g["hidden"]],
         "group_details": STATE["groups"],
         "games": out,

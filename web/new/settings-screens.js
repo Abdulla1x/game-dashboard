@@ -28,12 +28,18 @@ const SHOWN = [[true, "Shown"], [false, "Left out"]];
 let server = null;   // the answer of /api/settings, once it is there
 
 export async function loadSettings() {
-  const isCurrent = watchChanges();
-  const { said, problem } = await ask("/api/settings");
-  if (problem) message(problem);
-  else if (!isCurrent()) return;   // from before a change that is on its way. That one asks again
-  else server = said;
-  settingsChanged();
+  for (;;) {
+    const isCurrent = watchChanges();
+    const { said, problem } = await ask("/api/settings");
+    if (problem) message(problem);
+    else if (isCurrent()) server = said;
+    else {   // from around a change that is on its way
+      await new Promise((done) => { setTimeout(done, 100); });
+      continue;
+    }
+    settingsChanged();
+    return;
+  }
 }
 
 /** Shown at once, then saved. For what the server has no reason to refuse. */
@@ -306,7 +312,6 @@ export function folders(view) {
 }
 
 function addFolder(field) {
-  if (!server) return;
   const note = field === "scan_roots" ? "A folder that has a folder for each game, like D:\\Games. "
     : "The folder of a single game, like D:\\Fortnite. ";
   askName(field === "scan_roots" ? "Path of the folder" : "Path of the game's folder", "", async (path) => {
@@ -314,6 +319,8 @@ function addFolder(field) {
       message("Type or paste a path first.");
       return null;
     }
+    if (!server) await loadSettings();   // quicker than the server
+    if (!server) return null;
     const inUse = server.config[field] || [];
     if (has(inUse, path)) {
       message("That folder is in the list already.");
