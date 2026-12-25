@@ -1,10 +1,11 @@
 // The games and groups to show, made from /api/games. Everything the page draws comes from
 // here, so "did anything visible change" is one comparison.
 
-/** `version` goes up each time something visible changed. */
+/** `version` goes up each time something visible changed. Each group is a
+    { name, mood, colour, hidden }. Everywhere else a group is just its name. */
 export const library = { games: [], groups: [], version: 0, loaded: false };
 
-let answer = { games: [], groups: [] };   // the server's last answer
+let answer = { games: [], group_details: [] };   // the server's last answer
 let shownBefore = "";                     // what was made of it, as text
 let remembered = new Map();               // lists worked out for this version
 
@@ -13,17 +14,21 @@ export function takeAnswer(next) {
   answer = next;
   library.loaded = true;
   const shown = answer.games.filter((g) => g.pictures).map(visibleParts);
-  const text = JSON.stringify([answer.groups, shown]);
+  const text = JSON.stringify([answer.group_details, shown]);
   if (text === shownBefore) return false;
   shownBefore = text;
 
   library.games = shown.map(withSorting).sort((a, b) => sorter.compare(a.name, b.name));
   library.games.forEach((game, i) => { game.place = i; });
-  library.groups = answer.groups || [];
+  library.groups = answer.group_details || [];
   library.version += 1;
   remembered = new Map();
   return true;
 }
+
+/** Change the last answer the way the server is about to. Returns whether anything visible
+    changed. */
+export const changeAnswer = (edit) => takeAnswer(edit(answer));
 
 /** One game's pictures were just prepared. Null means its logo turned out not to exist. */
 export function takePictures(id, pictures) {
@@ -41,6 +46,7 @@ function visibleParts(game) {
     id: game.id,
     name: game.name,
     groups: game.groups || [],
+    favourite: Boolean(game.favourite),
     seconds: game.playtime_seconds || 0,
     last: game.last_played || 0,
     cover: cover ? address("cover", cover)
@@ -78,18 +84,31 @@ const byRecent = (a, b) => b.last - a.last || a.place - b.place;
 export const recentGames = () => once("recent", () => [...library.games].sort(byRecent));
 
 /** The games of one group, most recent first. */
-export const gamesOf = (group) => once(`group ${group}`, () => (
-  group === "all" ? recentGames() : recentGames().filter((g) => g.groups.includes(group))));
+export const gamesOf = (group) => once(`group ${group}`, () => {
+  if (group === "all") return recentGames();
+  return recentGames().filter((g) => (
+    group === "favourites" ? g.favourite : g.groups.includes(group)));
+});
 
-/** Groups that have a game, in the server's order. */
-export const shownGroups = () => once("groups", () => (
-  library.groups.filter((group) => gamesOf(group).length)));
+export const detailsOf = (group) => library.groups.find((g) => g.name === group);
+
+/** Every group that is not hidden, in the chosen order. */
+export const shownGroups = () => once("shown", () => (
+  library.groups.filter((g) => !g.hidden).map((g) => g.name)));
+
+/** Groups with a shelf on Home. An empty mood has none, an empty group of one's own does. */
+export const shelfGroups = () => once("shelves", () => (
+  shownGroups().filter((group) => gamesOf(group).length || !detailsOf(group).mood)));
+
+/** What All games can be narrowed to. */
+export const filterGroups = () => once("filters", () => (
+  ["favourites", ...shownGroups()].filter((group) => gamesOf(group).length)));
 
 /** Each group's scene is the wide art of its most played game, never the same one twice. */
 export const groupScenes = () => once("scenes", () => {
   const used = new Set();
   const scenes = new Map();
-  for (const group of shownGroups()) {
+  for (const group of ["favourites", ...library.groups.map((g) => g.name)]) {
     const best = gamesOf(group)
       .filter((g) => g.onGroupTile && !used.has(g.id))
       .sort((a, b) => (b.groups[0] === group) - (a.groups[0] === group)
@@ -139,7 +158,7 @@ export const playedLine = (game) => hours(game)
 
 // -- colours --------------------------------------------------------------
 
-/** Hue and strength per group, from DESIGN.md. Groups people make use the second list. */
+/** Hue and strength, from DESIGN.md. Groups people make use the second list. */
 const GROUP_COLOURS = {
   all: [262, 0.018], favourites: [12, 0.15], pick: [270, 0.012],
   Story: [28, 0.13], Competitive: [48, 0.12], Multiplayer: [345, 0.14],
@@ -149,8 +168,15 @@ const GROUP_COLOURS = {
 const MORE_COLOURS = [[240, 0.09], [40, 0.1], [15, 0.09], [125, 0.09],
   [305, 0.11], [355, 0.11], [200, 0.08], [80, 0.09]];
 
-export const groupColour = (group) => GROUP_COLOURS[group]
-  || MORE_COLOURS[Math.max(0, library.groups.indexOf(group)) % MORE_COLOURS.length];
+/** What decides a group's colour and icon: its mood, also when renamed, or "own". */
+export function groupKind(group) {
+  const details = detailsOf(group);
+  if (details) return details.mood || "own";
+  return group in GROUP_COLOURS ? group : "own";
+}
+
+export const groupColour = (group) => GROUP_COLOURS[groupKind(group)]
+  || MORE_COLOURS[(detailsOf(group)?.colour || 0) % MORE_COLOURS.length];
 
 /** The glow under the outline. Nearly grey covers get a nearly grey glow. */
 export const glow = (game) => {

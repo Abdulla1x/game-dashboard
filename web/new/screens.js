@@ -3,13 +3,15 @@
 import { escaped } from "./html.js";
 import { NEXT, PREVIOUS, groupIcon } from "./icons.js";
 import {
-  countOf, gamesOf, groupColour, groupName, library, recentGames, shownGroups,
+  countOf, filterGroups, gamesOf, groupColour, groupName, library, recentGames,
+  shelfGroups, shownGroups,
 } from "./library.js";
 import {
-  back, changeHints, changeScreen, comesLater, openAll, openGame, showFilter, sortAll,
-  toggleFullScreen,
+  back, changeHints, changeScreen, comesLater, openAll, openGame, openGroup, showFilter,
+  sortAll, toggleFullScreen,
 } from "./navigate.js";
 import { choices } from "./choices.js";
+import { openAddGames, openEditGroups } from "./group-screens.js";
 import { chosenView, clamp, size } from "./sizes.js";
 
 const SHELF = 20;   // games on a shelf, before its "Open" tile
@@ -18,30 +20,33 @@ const SHELF = 20;   // games on a shelf, before its "Open" tile
 
 const small = (text) => (text === "" ? "" : `<small>${escaped(text)}</small>`);
 
-function heading(text, count, group) {
-  const [hue, strength] = groupColour(group);
-  return `<div class="heading"><i class="group-icon" style="--hue:${hue};--strength:${strength}">`
-    + `${groupIcon(group)}</i>${escaped(text)}${small(count)}</div>`;
+function heading(text, note, group = null, size = "") {
+  let icon = "";
+  if (group) {
+    const [hue, strength] = groupColour(group);
+    icon = `<i class="group-icon" style="--hue:${hue};--strength:${strength}">`
+      + `${groupIcon(group)}</i>`;
+  }
+  return `<div class="heading ${size}">${icon}<span>${escaped(text)}</span>${small(note)}</div>`;
 }
 
 const ARROWS = `<div class="arrows">
   <button data-shelf="-1" aria-label="Back along this shelf">${PREVIOUS}</button>
   <button data-shelf="1" aria-label="Further along this shelf">${NEXT}</button></div>`;
 
-function title(view, text, note = "") {
-  view.band(size.layout.top - 8, 0, {
-    key: "title", html: `<div class="heading large">${escaped(text)}${small(note)}</div>`,
-  });
+export function title(view, text, note = "", group = null) {
+  view.band(size.layout.top - 8, 0, { key: "title", html: heading(text, note, group, "large") });
 }
 
 function cover(view, band, prefix, game, x, width, options = {}) {
   return view.add(band, `${prefix}:${game.id}`, "cover", x, width, {
-    game, look: `${game.look}${options.named ? " named" : ""}`, press: () => openGame(game), ...options,
+    game, look: `${game.look} ${options.named} ${options.ticked}`, press: () => openGame(game),
+    ...options,
   });
 }
 
-/** Rows of covers with their names. */
-function grid(view, games, top) {
+/** Rows of covers with their names. `more(game)` gives a tile something extra. */
+export function grid(view, games, top, more = () => ({})) {
   const { columns, width, height, pitch, below } = size.layout.grid;
   let row;
   games.forEach((game, i) => {
@@ -50,7 +55,8 @@ function grid(view, games, top) {
         key: `row ${i / columns}`, after: below + 10, roomAbove: i < columns ? top + 99 : 60,
       });
     }
-    cover(view, row, "grid", game, size.margin + (i % columns) * pitch, width, { named: true });
+    cover(view, row, "grid", game, size.margin + (i % columns) * pitch, width,
+      { named: true, ...more(game) });
   });
 }
 
@@ -81,7 +87,7 @@ function blocks(view) {
   let x = left;
   [
     ["all", `${library.games.length}, A to Z`, () => openAll()],
-    ["favourites", countOf(0), () => comesLater("Favourites")],
+    ["favourites", countOf(gamesOf("favourites").length), () => openGroup("favourites")],
     ["pick", "Surprise me", () => comesLater("Pick for me")],
   ].forEach(([group, line, press], i) => {
     view.add(band, `action:${group}`, "action", x, widths[i], {
@@ -100,7 +106,7 @@ export function home(view) {
   }
   const { cover: tile, shelf } = size.layout;
   let y = blocks(view);
-  for (const group of shownGroups()) {
+  for (const group of shelfGroups()) {
     const games = gamesOf(group);
     const band = view.band(y + shelf.heading, tile.height, {
       key: `shelf ${group}`, group, roomAbove: shelf.heading + 26,
@@ -110,11 +116,13 @@ export function home(view) {
       cover(view, band, group, game, x, tile.width);
       x += tile.width + tile.gap;
     }
-    view.add(band, `open:${group}`, "openGroup", x, shelf.openGroup, {
-      group, title: `Open ${groupName(group)}`, line: countOf(games.length),
-      press: () => openAll(group), look: library.version,
+    view.add(band, `open:${group}`, "group", x, shelf.openGroup, {
+      group, tall: true, look: library.version,
+      ...(games.length
+        ? { title: `Open ${group}`, line: countOf(games.length), press: () => openGroup(group) }
+        : { title: "Add games", line: "Nothing here yet", press: () => openAddGames(group) }),
     });
-    band.html = heading(groupName(group), games.length, group)
+    band.html = heading(group, games.length, group)
       + (band.contentWidth > size.width ? ARROWS : "");
     y += shelf.heading + tile.height + shelf.after;
   }
@@ -130,7 +138,7 @@ export function listed(view) {
 
 export function all(view) {
   const { layout, margin } = size;
-  if (view.group && !shownGroups().includes(view.group)) view.group = null;
+  if (view.group && !filterGroups().includes(view.group)) view.group = null;
   const games = listed(view);
   title(view, "All games", countOf(games.length));
   const top = layout.top + layout.title;
@@ -171,12 +179,12 @@ export function filterMenu(view) {
   view.el.querySelector(".panel").style.width = `${panel}px`;
   view.el.querySelector("h2").textContent = "Show";
   const current = view.about.group || "all";
-  ["all", ...shownGroups()].forEach((group, i) => {
+  ["all", ...filterGroups()].forEach((group, i) => {
     const band = view.band(16 + i * (row + 8), row, {
       key: `menu ${group}`, roomAbove: 20, roomBelow: 30, after: 30,
     });
     view.add(band, `menu:${group}`, "row", 40, panel - 80, {
-      group, title: group === "all" ? "All groups" : group, ticked: group === current,
+      group, title: group === "all" ? "All groups" : groupName(group), ticked: group === current,
       look: group === current,
       press: () => {
         view.about.group = group === "all" ? null : group;
@@ -204,20 +212,29 @@ function choice(options, current, change) {
 export function settings(view) {
   const { layout, margin } = size;
   title(view, "Settings");
-  const rows = [
-    ["screen", "Screen", choice(SCREENS, chosenView(), changeScreen)],
-    ["hints", "Button hints", choice(HINTS, choices.hints, changeHints)],
-    ["full", "Full screen", {
-      value: document.fullscreenElement ? "On" : "Off", press: toggleFullScreen,
-    }],
+  const sections = [
+    ["Controller and screen", [
+      ["screen", "Screen", choice(SCREENS, chosenView(), changeScreen)],
+      ["hints", "Button hints", choice(HINTS, choices.hints, changeHints)],
+      ["full", "Full screen", {
+        value: document.fullscreenElement ? "On" : "Off", press: toggleFullScreen,
+      }],
+    ]],
+    ["Groups", [
+      ["groups", "Edit groups", {
+        value: `${shownGroups().length} shown`, press: () => openEditGroups(),
+      }],
+    ]],
   ];
-  const top = layout.top + layout.title + 54;
-  rows.forEach(([key, name, row], i) => {
-    const band = view.band(top + i * (layout.row + 8), layout.row, {
-      key: `setting ${key}`, toTop: true, roomBelow: 60,
+  let y = layout.top + layout.title + 54;
+  for (const [name, rows] of sections) {
+    rows.forEach(([key, text, row], i) => {
+      const band = view.band(y, layout.row, { key: `setting ${key}`, toTop: true, roomBelow: 60 });
+      if (i === 0) band.html = `<div class="heading section">${name}</div>`;
+      view.add(band, `setting:${key}`, "row", margin, layout.rows,
+        { title: text, look: `${text}${row.value}`, ...row });
+      y += layout.row + 8;
     });
-    if (i === 0) band.html = '<div class="heading section">Controller and screen</div>';
-    view.add(band, `setting:${key}`, "row", margin, layout.rows,
-      { title: name, look: `${name}${row.value}`, ...row });
-  });
+    y += 92;
+  }
 }

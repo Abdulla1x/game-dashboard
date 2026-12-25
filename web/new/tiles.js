@@ -48,19 +48,27 @@ function setDrawing(el, html) {
   el.innerHTML = html;
 }
 
+const favouriteToo = (game) => (game.favourite ? ", favourite" : "");
+
 const picture = (address, style = "") =>
   `<img alt="" src="${address}" style="${style}" decoding="async" draggable="false">`;
 
 /** Behind the text of a group tile: a scene that melts into the group's colour. */
 function groupDrawing(group) {
+  if (group === "all") return slices();
   const game = groupScenes().get(group);
   return (game ? `${picture(game.scene)}<i class="melt"></i>` : "") + groupIcon(group);
 }
 
-const ACTION_DRAWING = {
-  all: () => `<i class="slices">${otherScenes().slice(0, 3)
+/** Behind "All games": three of the most played games, cut at an angle. */
+function slices() {
+  return `<i class="slices">${otherScenes().slice(0, 3)
     .map((g) => picture(g.scene, `object-position:${g.focus}% 50%`)).join("")}</i>`
-    + `<i class="melt"></i>${groupIcon("all")}`,
+    + `<i class="melt"></i>${groupIcon("all")}`;
+}
+
+const ACTION_DRAWING = {
+  all: slices,
   favourites: () => groupDrawing("favourites"),
   pick: () => `<i class="fan">${otherScenes().slice(3, 6)
     .map((g) => picture(g.cover)).join("")}</i>${groupIcon("pick")}`,
@@ -75,12 +83,13 @@ function logoBox([width, height], roomAcross, roomDown) {
 
 const MAKE = {
   cover: () => element(`<div class="cover"><div class="face"><img alt="" decoding="async"
-    draggable="false"></div><div class="caption"><b></b><small></small></div></div>`),
+    draggable="false"></div><i class="heart"></i><div class="caption"><b></b><small></small></div>
+    </div>`),
 
   continue: () => element(`<div class="continue"><div class="face">
     <img class="art" alt="" draggable="false">
     <div class="text"><img class="logo" alt="" draggable="false"><b></b><p></p></div>
-    </div></div>`),
+    </div><i class="heart"></i></div>`),
 
   action: (tile) => {
     const el = element(`<div class="action ${tile.group}"><div class="face">
@@ -89,30 +98,39 @@ const MAKE = {
     return el;
   },
 
-  openGroup: (tile) => {
-    const el = element(`<div class="open-group"><div class="face">
-      <i class="drawing"></i><b></b><p></p></div></div>`);
-    setGroupColour(el, tile.group);
-    return el;
-  },
+  /** On the board, low in search results, or tall at the end of a shelf. */
+  group: ({ group, tall, low }) => element(`<div class="group ${tall ? "tall" : ""}
+    ${low ? "low" : ""} ${group ? "" : "plain"}"><div class="face">
+    <i class="drawing"></i><b></b><p></p></div></div>`),
 
   filter: () => element(`<div class="filter"><div class="face"><small></small><b></b></div></div>`),
 
   row: () => element(`<div class="row"><div class="face"><i class="group-icon"></i><b></b>
     <i class="tick"></i><span><button data-adjust="-1" aria-label="Previous">${PREVIOUS}</button>
     <u></u><button data-adjust="1" aria-label="Next">${NEXT}</button></span></div></div>`),
+
+  button: ({ isKey }) => element(`<div class="button ${isKey ? "key" : ""}">
+    <div class="face"></div></div>`),
 };
 
 const UPDATE = {
-  cover(el, { game, named, noCaption }) {
-    const [face, caption] = el.children;
+  cover(el, { game, named, noCaption, ticked }) {
+    const [face, , caption] = el.children;
     face.style.backgroundColor = game.average;
     setImage(face.firstElementChild, game.cover);
     el.classList.toggle("named", Boolean(named));
     el.classList.toggle("no-caption", Boolean(noCaption));
+    el.classList.toggle("favourite", game.favourite);
+    if (ticked !== undefined) {   // choosing games for a group
+      if (!face.children[1]) face.append(element('<i class="chosen"></i>'));
+      setDrawing(face.children[1], ticked ? CHECK : "");
+      el.classList.add("choosing");
+      el.classList.toggle("ticked", ticked);
+    }
     setText(caption.children[0], game.name);
     setText(caption.children[1], named ? "" : playedLine(game));
-    setLabel(el, `${game.name}, ${playedLine(game)}`);
+    const state = ticked === undefined ? favouriteToo(game) : ticked ? ", chosen" : ", not chosen";
+    setLabel(el, `${game.name}, ${playedLine(game)}${state}`);
   },
 
   continue(el, { game }) {
@@ -138,7 +156,8 @@ const UPDATE = {
     const facts = ["Continue playing", hours(game),
       game.last ? `last played ${lastPlayed(game)}` : ""].filter(Boolean);
     setDrawing(line, facts.map((fact) => `<span>${fact}</span>`).join(""));
-    setLabel(el, `Continue ${game.name}, ${playedLine(game)}`);
+    el.classList.toggle("favourite", game.favourite);
+    setLabel(el, `Continue ${game.name}, ${playedLine(game)}${favouriteToo(game)}`);
   },
 
   action(el, { group, title, line }) {
@@ -147,20 +166,31 @@ const UPDATE = {
     setText(el.querySelector("p"), line);
   },
 
-  openGroup(el, { group, title, line }) {
-    setDrawing(el.querySelector(".drawing"), groupDrawing(group));
+  group(el, { group, icon, title, line, lines = 2 }) {
+    el.classList.toggle("one-line", lines === 1);
+    if (group) setGroupColour(el, group);
+    setDrawing(el.querySelector(".drawing"), group ? groupDrawing(group) : icon);
     setText(el.querySelector("b"), title);
     setText(el.querySelector("p"), line);
   },
 
-  filter(el, { title, value }) {
+  filter(el, { title = "", value }) {
+    el.querySelector("small").hidden = !title;
     setText(el.querySelector("small"), title);
     setText(el.querySelector("b"), value);
-    setLabel(el, `${title}: ${value}`);
+    setLabel(el, title ? `${title}: ${value}` : value);
+  },
+
+  button(el, { title, icon, dim }) {
+    if (icon) setDrawing(el.firstElementChild, icon);
+    else setText(el.firstElementChild, title);
+    el.classList.toggle("dim", Boolean(dim));
+    setLabel(el, title);
   },
 
   /** A line in a menu or in Settings: a group, something to tick, or a value to change. */
-  row(el, { title, value, group, ticked, adjust }) {
+  row(el, { title, value, group, ticked, adjust, dim }) {
+    el.classList.toggle("dim", Boolean(dim));
     const [icon, name, tick, choice] = el.firstElementChild.children;
     icon.hidden = !group;
     if (group) {

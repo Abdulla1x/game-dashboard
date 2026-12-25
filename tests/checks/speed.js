@@ -1,6 +1,8 @@
 // How long the work behind a press takes, with the browser's own layout included.
 
-import { openAll, topView } from "/new/navigate.js";
+import { openAddGames } from "/new/group-screens.js";
+import { shownGroups } from "/new/library.js";
+import { goHome, openAll, openBoard, openGroupFromBoard, topView } from "/new/navigate.js";
 import { size } from "/new/sizes.js";
 import { change, frames, keyDown, keyUp, press, shelves, wait } from "./tools.js";
 
@@ -81,8 +83,7 @@ export async function speed() {
   out.ms["move in All games"] = await repeat(40, (i) => press(i % 3 ? "ArrowDown" : "ArrowRight"));
   press("Escape");
 
-  topView().goTo(shelves()[1].tiles[2]);
-  const groups = [];
+  const groups = [];   // from a shelf and from the board
   for (let i = 0; i < 9; i += 1) {
     topView().goTo(shelves()[i].tiles.at(-1));
     groups.push(measure(() => press("Enter")));
@@ -90,7 +91,41 @@ export async function speed() {
     press("Escape");
     await frames(1);
   }
-  out.ms["open one group"] = slowest5(groups);
+  const names = shownGroups();
+  for (const group of names) {
+    openBoard();
+    topView().goTo(`group:${group}`);
+    await frames(1);
+    groups.push(measure(() => press("Enter")));
+    await frames(1);
+  }
+  out.ms["next group's page"] = await repeat(20, () => press("PageDown"));
+  goHome();
+  out.ms["open a group"] = slowest5(groups);
+  out.ms["open the board"] = await repeat(20, () => press("Tab"));
+
+  // Every letter of a few searches, from the first one, which opens the screen.
+  const letters = [];
+  for (const text of ["a", "rapid", "zero s", "ae", "the 7th"]) {
+    goHome();
+    for (const letter of text) {
+      letters.push(measure(() => press(letter)));
+      await frames(1);
+    }
+    for (let i = 0; i < text.length; i += 1) {
+      letters.push(measure(() => press("Backspace")));
+      await frames(1);
+    }
+  }
+  out.ms["type a letter"] = slowest5(letters);
+
+  goHome();
+  topView().goTo(shelves()[2].tiles[3]);
+  out.ms.heart = await repeat(20, () => press(" "));
+  openGroupFromBoard(names[0]);
+  openAddGames(names[0]);
+  out.ms["tick a game"] = await repeat(20, (i) => press(i % 2 ? "ArrowRight" : "Enter"));
+  goHome();
   out.held = await holdThroughUpdates();
   return out;
 }

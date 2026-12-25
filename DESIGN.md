@@ -136,7 +136,8 @@ The window is scaled to fit the layout: `min(width / W, height / minH)`.
 | Cover in a grid | 225 x 337, one every 253 | 208 x 312, one every 234 |
 | Space below a grid row, for names | 91 | 92 |
 | Group board | 5 per row | 4 per row |
-| Group board tile height | 132 to 236, by window height | the same |
+| Group board tile height | 178 to 236, by window height | 172 to 236 |
+| Two lines for a name on the board, from a tile height of | 222 | 212 |
 | Filter button height | 76 | 76 |
 | Settings or menu row | 84 | 80 |
 | Side menu width | 900 | 820 |
@@ -250,7 +251,13 @@ compressor keeps overlapping sounds even. Skipping Pick for me also silences wha
 
 - **Mouse:** pointing selects, a click opens, the wheel scrolls, the side button goes back.
 - **Up and down keep the column.** Going back returns to the same game in the same place.
-- **While typing** on the on-screen keyboard, X or Square deletes and Y or Triangle is a space.
+- **While typing** on the on-screen keyboard, X or Square deletes and Y or Triangle is a space. Up
+  from the top row goes back to the results. A capital comes only at the start of a word. A text
+  that is too long loses its start, so the last letter is always in sight.
+- **On the search screen**, Space types a space once there is a letter, and marks a favourite before that.
+  Holding Backspace stops at the empty text. Only a new press goes back.
+- **While choosing games for a group**, Space and X or Square tick the game, and hearts are hidden.
+- **The board** opens on the group you were in, and its key closes it again.
 - **Key hints** follow whatever was used last. A controller that is not recognised gets a drawing of
   its four buttons with the right one marked. Settings can fix the hints to one kind, because
   Steam can present a PlayStation controller as an Xbox one.
@@ -276,7 +283,8 @@ Measured with 300 games, in real Chrome on Windows, on the slowest 5% of presses
 | What | Limit |
 |---|---|
 | One move | 8 ms |
-| Opening All games, or going back | 16 ms |
+| Opening All games, the board or a group, or going back | 16 ms |
+| A typed letter, a heart, a tick | 16 ms |
 | Movement after a direction is released | None |
 
 What makes it possible, and has to stay:

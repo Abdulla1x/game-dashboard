@@ -1,5 +1,7 @@
 // Small drawings, as SVG text. `solid` ones are filled, the rest are lines.
 
+import { groupKind } from "./library.js";
+
 const draw = (paths, attributes) =>
   `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" ${attributes}>${paths}</svg>`;
 const line = (paths, width = 2.4) => draw(paths,
@@ -8,6 +10,8 @@ export const solid = (paths) => draw(paths, 'fill="currentColor"');
 
 export const PREVIOUS = line('<path d="M15 5l-7 7 7 7"/>');
 export const NEXT = line('<path d="M9 5l7 7-7 7"/>');
+export const UP = line('<path d="M5 15l7-7 7 7"/>');
+export const DOWN = line('<path d="M5 9l7 7 7-7"/>');
 export const CHECK = line('<path d="M4 12.5l5.5 5.5L20 7"/>');
 
 const RING = '<circle cx="12" cy="12" r="9"/>';
@@ -26,7 +30,9 @@ const GROUPS = {
   "Rhythm & aim": '<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5M12 12v.01"/>',
   own: '<path d="M12 3.5l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9L6.7 20l1.1-6-4.4-4.2 6-.8z"/>',
 };
-export const groupIcon = (group) => line(GROUPS[group] || GROUPS.own, 1.9);
+export const groupIcon = (group) => line(GROUPS[groupKind(group)], 1.9);
+export const ADD = line('<path d="M12 4.5v15M4.5 12h15"/>', 1.9);
+export const EDIT = line('<path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19zM14 6.5l3.5 3.5"/>', 1.9);
 
 /** Cross, Circle, Square, Triangle. */
 export const PLAYSTATION = [

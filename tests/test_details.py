@@ -21,7 +21,6 @@ import art  # noqa: E402
 import config  # noqa: E402
 import groups  # noqa: E402
 import scan  # noqa: E402
-import server  # noqa: E402
 import storeinfo  # noqa: E402
 import titles  # noqa: E402
 from scanners import epic, owned_epic  # noqa: E402
@@ -381,17 +380,6 @@ class EpicArtTest(DetailsCase):
                 "CatalogItemId": item})
         found = epic.scan({"epic_manifests": self.path("manifests")})
         self.assertEqual([g["art_url"] for g in found], ["https://example.test/tall", None])
-
-
-class GroupValidatorTest(unittest.TestCase):
-    def test_accepts_known_groups_and_none_at_all(self):
-        self.assertEqual(server._v_groups(["Story", "Story"]), ["Story"])
-        self.assertEqual(server._v_groups([]), [])
-
-    def test_rejects_anything_else(self):
-        for bad in ("Story", [1], ["Nope"], groups.NAMES[:3], {"Story": 1}):
-            with self.assertRaises(server.Invalid, msg=repr(bad)):
-                server._v_groups(bad)
 
 
 if __name__ == "__main__":

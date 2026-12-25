@@ -6,21 +6,24 @@ import { use } from "./bar.js";
 import { readController, releaseController } from "./controllers.js";
 import { tileOf } from "./engine.js";
 import {
-  back, choose, comesLater, goToLetter, jump, openAll, openSettings, stage, topView,
+  back, choose, comesLater, goToLetter, jump, openAll, openBoard, openSettings, stage,
+  toggleFavourite, topView,
 } from "./navigate.js";
 import { letters } from "./screens.js";
 import { size } from "./sizes.js";
+import { openSearch } from "./typing.js";
 
 const FIRST_REPEAT = 300;   // ms before a held direction repeats
 const REPEAT = 85;          // ms between steps after that
 
+// A screen can use the buttons for a favourite and for searching for something of its own.
 export const ACTIONS = {
-  search: () => comesLater("Search"),
-  groups: () => comesLater("The group board"),
+  search: () => (topView().onSearch || openSearch)(),
+  groups: () => openBoard(),
   all: () => openAll(),
   pick: () => comesLater("Pick for me"),
   settings: () => openSettings(),
-  favourite: () => { if (topView().selected?.game) comesLater("Favourites"); },
+  favourite: () => (topView().onFavourite || toggleFavourite)(),
 };
 
 // -- holding a direction --------------------------------------------------
@@ -89,13 +92,33 @@ const KEYS = {
 };
 let heldKey = "";
 
+/** Letters and Backspace, on a screen where text is typed. Returns whether it was one. */
+function typeKey({ key, repeat }) {
+  const { typing, overlay, onEnter } = topView();
+  if (!typing) return false;
+  if (key === "Backspace") {
+    if (typing.text) typing.erase();
+    // Holding it down stops at the empty text. Only a new press goes back.
+    else if (!repeat && !overlay) back();
+  } else if (key === "Enter" && onEnter) {
+    if (!repeat) onEnter();
+  } else if ([...key].length === 1 && (key !== " " || typing.text)) {
+    typing.type(key);
+  } else return false;
+  return true;
+}
+
 addEventListener("keydown", (event) => {
   const { key } = event;
   if (event.ctrlKey || event.metaKey || event.altKey || key === "Shift") return;
   use("key");
+  if (typeKey(event)) {
+    event.preventDefault();
+    return;
+  }
   let action = KEYS[key];
   if (key === "Tab") action = event.shiftKey ? ACTIONS.all : ACTIONS.groups;
-  else if (key.length === 1 && key !== " ") action = ACTIONS.search;
+  else if (key.length === 1 && key !== " ") action = () => openSearch(key);
   if (!ARROWS[key] && !action) return;   // F5, F11 and the like stay the browser's
   event.preventDefault();
   if (event.repeat) return;
@@ -168,6 +191,7 @@ addEventListener("click", (event) => {
   if (tile && view.tiles.get(tile.key) === tile) {
     view.select(tile, false);
     if (button?.dataset.adjust) return tile.adjust(Number(button.dataset.adjust));
+    if (at(".heart")) return toggleFavourite();
     return choose();
   }
   if (view.overlay && !at(".panel") && !at("#bar")) back();

@@ -19,6 +19,7 @@ import re
 import shlex
 import threading
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -44,6 +45,7 @@ mimetypes.add_type("font/woff2", ".woff2")
 
 STATE = {
     "library": {"games": [], "generated": 0},
+    "groups": groups.settle(None),   # every group in order, as saved in overrides.json
     "cfg": config.load(),
     "tracker": None,
     "scanning": False,
@@ -72,11 +74,24 @@ def load_library(rescan=False):
             if payload.get("schema") != scan.SCHEMA:
                 STATE["library"] = payload   # something to look at while the scan runs
                 payload = scan.run()
-        STATE["library"] = payload
+        with config.OVERRIDES_LOCK:
+            # From here on a change goes to the new library. One made while the scan ran is
+            # in the file already, but the scan may have read it before that.
+            STATE["library"] = payload
+            place_in_groups(config.read_json(config.OVERRIDES_JSON, {}))
         return payload
     finally:
         with _lock:
             STATE["scanning"] = False
+
+
+def place_in_groups(overrides):
+    """Bring the groups and favourites that are shown in line with what is saved."""
+    overrides = overrides if isinstance(overrides, dict) else {}
+    STATE["groups"] = groups.settle(overrides.get("groups"))
+    # A library from before games carried their moods is about to be scanned again.
+    if STATE["library"].get("schema", scan.SCHEMA) == scan.SCHEMA:
+        scan.place_in_groups(STATE["library"].get("games", []), overrides)
 
 
 def find_game(game_id):
@@ -126,7 +141,8 @@ def games_payload():
         "generated": STATE["library"].get("generated", 0),
         "scanning": STATE["scanning"],
         "sizing": STATE["sizing"],
-        "groups": groups.NAMES,
+        "groups": [g["name"] for g in STATE["groups"] if not g["hidden"]],
+        "group_details": STATE["groups"],
         "games": out,
     }
 
@@ -535,12 +551,35 @@ def _v_groups(value):
     if not isinstance(value, list) or not all(isinstance(g, str) for g in value):
         raise Invalid("groups must be a list of names")
     picked = list(dict.fromkeys(value))
-    unknown = [g for g in picked if g not in groups.NAMES]
+    known = {g["name"] for g in STATE["groups"]}
+    unknown = [g for g in picked if g not in known]
     if unknown:
         raise Invalid(f"no such group: {unknown[0]}")
-    if len(picked) > groups.MAX_PER_GAME:
-        raise Invalid(f"a game can be in at most {groups.MAX_PER_GAME} groups")
     return picked
+
+
+def _rule(overrides, game_id):
+    """The game's own rule, made if there is none. groups.tidy() drops it again when empty."""
+    if not isinstance(overrides.get(game_id), dict):
+        overrides[game_id] = {}
+    return overrides[game_id]
+
+
+@contextmanager
+def editing_overrides():
+    """What overrides.json holds, for changing. The caller writes it back before leaving.
+
+    A file that cannot be read is a typo in a hand edit. Saving over it would lose everything
+    in it, so nothing is saved until it is repaired.
+    """
+    with config.OVERRIDES_LOCK:
+        overrides = config.read_json(config.OVERRIDES_JSON, None)
+        if overrides is None and not os.path.exists(config.OVERRIDES_JSON):
+            overrides = {}
+        if not isinstance(overrides, dict):
+            raise Invalid("data/overrides.json has a mistake in it, so nothing was saved. "
+                          "Fix it by hand first.")
+        yield overrides
 
 
 _EDITABLE = {
@@ -925,9 +964,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._guard() or self._too_large():
             return None
-        route = posixpath.normpath(urlparse(self.path).path)
-        payload = self._body_json()
+        try:
+            return self._post(posixpath.normpath(urlparse(self.path).path), self._body_json())
+        except (Invalid, groups.Refused) as exc:
+            return self._send(400, {"error": str(exc)})
 
+    def _post(self, route, payload):
         if route == "/api/launch":
             return self._launch(payload.get("id"))
         if route == "/api/reveal":
@@ -940,6 +982,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True, "sizing": True})
         if route == "/api/override":
             return self._override(payload)
+        if route == "/api/games":
+            return self._change_games(payload)
+        if route == "/api/groups":
+            return self._change_groups(payload)
         if route == "/api/apps":
             return self._apps(payload)
         if route == "/api/apps/remove":
@@ -1104,10 +1150,7 @@ class Handler(BaseHTTPRequestHandler):
         except Invalid as exc:
             return self._send(400, {"error": str(exc)})
 
-        with _lock:
-            overrides = config.read_json(config.OVERRIDES_JSON, {})
-            if not isinstance(overrides, dict):
-                return self._send(400, {"error": "data/overrides.json is not an object"})
+        with _lock, editing_overrides() as overrides:
             extras = _extra_games(overrides)
             if extras is None:
                 return self._send(400, {
@@ -1185,10 +1228,7 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(game_id, str) or not game_id.startswith(_MANUAL_PREFIX):
             return self._send(400, {"error": "only apps you added can be removed"})
 
-        with _lock:
-            overrides = config.read_json(config.OVERRIDES_JSON, {})
-            if not isinstance(overrides, dict):
-                return self._send(400, {"error": "data/overrides.json is not an object"})
+        with _lock, editing_overrides() as overrides:
             extras = _extra_games(overrides)
             if extras is None:
                 return self._send(400, {
@@ -1272,31 +1312,81 @@ class Handler(BaseHTTPRequestHandler):
             if not _is_image_file(winpath.native(art_path)):
                 return self._send(400, {"error": "that file is not a readable image"})
 
-        overrides = config.read_json(config.OVERRIDES_JSON, {})
-        rule = overrides.get(game_id, {})
-        for field in ("name", "exe", "steam_appid", "art", "hidden", "companions",
-                      "type", "groups"):
-            if field in payload:
-                value = payload[field]
-                # [] is how the companion picker says "none". For groups it is a real answer,
-                # "none of them", and null is what goes back to the automatic ones.
-                if value in (None, "") or (value == [] and field != "groups"):
-                    rule.pop(field, None)
-                else:
-                    rule[field] = value
-        if rule:
-            overrides[game_id] = rule
-        else:
-            overrides.pop(game_id, None)
-        config.write_json(config.OVERRIDES_JSON, overrides)
+        with editing_overrides() as overrides:
+            rule = _rule(overrides, game_id)
+            for field in ("name", "exe", "steam_appid", "art", "hidden", "companions", "type"):
+                if field in payload:
+                    value = payload[field]
+                    if value in (None, "", []):   # [] is how the companion picker says "none"
+                        rule.pop(field, None)
+                    else:
+                        rule[field] = value
+            if payload.get("groups") is not None:
+                groups.put(rule, game.get("moods") or [], STATE["groups"], payload["groups"])
+            elif "groups" in payload:
+                rule.pop("groups", None)   # back to the automatic moods. Own groups stay
+            groups.tidy(overrides, game_id)
+            config.write_json(config.OVERRIDES_JSON, overrides)
 
-        # Re-apply in place so the UI updates without a full rescan.
-        if "steam_appid" in payload or "art" in payload:
-            art.forget(game_id)
-        scan.restore(game)
-        scan.enrich(scan.apply_overrides([game], overrides), overrides)
-        config.write_json(config.LIBRARY_JSON, STATE["library"])
+            # Re-apply in place so the UI updates without a full rescan.
+            if "steam_appid" in payload or "art" in payload:
+                art.forget(game_id)
+            scan.restore(game)
+            scan.enrich(scan.apply_overrides([game], overrides), overrides)
+            config.write_json(config.LIBRARY_JSON, STATE["library"])
         return self._send(200, {"ok": True, "override": rule})
+
+    def _change_games(self, payload):
+        """Favourites and groups of many games at once: {ids, favourite, add, remove}.
+
+        One write however many games there are. library.json is left alone, because groups and
+        favourites are worked out again from the rules whenever it is read.
+        """
+        ids = payload.get("ids")
+        if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
+            raise Invalid("ids must be a list of games")
+        favourite = payload.get("favourite")
+        if favourite not in (None, True, False):
+            raise Invalid("favourite must be true or false")
+        with editing_overrides() as overrides:
+            add, remove = (_v_groups(payload.get(k) or []) for k in ("add", "remove"))
+            # As in _override: only games that exist, which keeps the reserved lists out of reach.
+            games = {g["id"]: g for g in STATE["library"].get("games", [])}
+            unknown = [i for i in ids if i not in games]
+            if unknown:
+                return self._send(404, {"error": f"no such game: {unknown[0]}"})
+            for game_id in ids:
+                rule = _rule(overrides, game_id)
+                groups.change(rule, games[game_id].get("moods") or [], STATE["groups"], add, remove)
+                if favourite:
+                    rule["favourite"] = True
+                elif favourite is False:
+                    rule.pop("favourite", None)
+                groups.tidy(overrides, game_id)
+            config.write_json(config.OVERRIDES_JSON, overrides)
+            place_in_groups(overrides)
+        return self._send(200, {"ok": True})
+
+    def _change_groups(self, payload):
+        """Make, rename, delete, hide or order groups. Answers with the groups as they are now."""
+        name, change = payload.get("name"), payload.get("change")
+        with editing_overrides() as overrides:
+            if change == "make":
+                name = groups.make(overrides, name)
+            elif change == "rename":
+                name = groups.rename(overrides, name, payload.get("to"))
+            elif change == "delete":
+                groups.delete(overrides, name)
+            elif change == "hide":
+                groups.hide(overrides, name, payload.get("hidden"))
+            elif change == "order":
+                groups.order(overrides, payload.get("names"))
+            else:
+                raise Invalid("change must be make, rename, delete, hide or order")
+            config.write_json(config.OVERRIDES_JSON, overrides)
+            place_in_groups(overrides)
+            listed = STATE["groups"]
+        return self._send(200, {"ok": True, "name": name, "group_details": listed})
 
 
 def serve(port=None, open_browser=False):

@@ -28,22 +28,45 @@ const named = (names) => names.split(" ")
 
 const KEYS = {
   key: { ok: named("Enter"), back: named("Backspace"), jump: named("PgUp PgDn"),
-    all: named("Shift+Tab"), settings: named("F2") },
+    all: named("Shift+Tab"), settings: named("F2"), favourite: named("Space"),
+    search: named("Type"), groups: named("Tab"), leave: named("Esc") },
   xbox: { ok: named("A"), back: named("B"), jump: named("LB RB"), all: named("RT"),
-    settings: named("Menu") },
+    settings: named("Menu"), favourite: named("X"), search: named("Y"), groups: named("LT") },
   playstation: { ok: round(PLAYSTATION[0]), back: round(PLAYSTATION[1]), jump: named("L1 R1"),
-    all: named("R2"), settings: named("Options") },
+    all: named("R2"), settings: named("Options"), favourite: round(PLAYSTATION[2]),
+    search: round(PLAYSTATION[3]), groups: named("L2") },
   plain: { ok: round(FOUR_BUTTONS[0]), back: round(FOUR_BUTTONS[1]), jump: named("L R"),
-    all: named("RT"), settings: named("Start") },
+    all: named("RT"), settings: named("Start"), favourite: round(FOUR_BUTTONS[2]),
+    search: round(FOUR_BUTTONS[3]), groups: named("LT") },
 };
 
-// Only what works today. Groups, search and favourites join with their own sessions.
+const BACK = ["back", "Back"];
+const GROUPS = ["groups", "Groups"];
+const SEARCH = ["search", "Search"];
+const FAVOURITE = ["favourite", "Favourite"];
 const HINTS = {
-  home: [["ok", "Open"], ["jump", "Next group"], ["all", "All games"], ["settings", "Settings"]],
-  all: [["ok", "Open"], ["back", "Back"], ["jump", "Next letter"], ["settings", "Settings"]],
+  home: [["ok", "Open"], GROUPS, ["jump", "Next group"], SEARCH, FAVOURITE, ["all", "All games"]],
+  all: [["ok", "Open"], BACK, ["jump", "Next letter"], SEARCH, FAVOURITE, GROUPS],
+  group: [["ok", "Open"], BACK, ["jump", "Next group"], FAVOURITE, GROUPS],
+  board: [["ok", "Go"], BACK, ["all", "All games"], SEARCH],
+  search: [["ok", "Open"], BACK, FAVOURITE, GROUPS],
+  add: [["ok", "Add or remove"], ["back", "Done"], SEARCH],
+  edit: [["ok", "Choose"], BACK, GROUPS],
+  keys: [["ok", "Type"], ["back", "Close"], ["favourite", "Delete"], ["search", "Space"]],
   menu: [["ok", "Choose"], ["back", "Close"]],
-  settings: [["ok", "Change"], ["back", "Back"]],
+  settings: [["ok", "Change"], BACK],
 };
+
+/** The hints of a screen. With a keyboard, a screen for typing uses some keys as letters. */
+function hintsFor(view, kind) {
+  const list = HINTS[view.name].filter(([action]) => action !== "jump" || !view.recentFirst);
+  if (kind !== "key" || !view.typing) return list;
+  if (view.name === "keys") {
+    return [["ok", view.asks ? "Save" : "Type"], ["back", "Delete"], ["leave", "Close"]];
+  }
+  return list.filter(([action]) => action !== "favourite" || !view.typing.text)
+    .map(([action, text]) => [action === "back" && view.typing.text ? "leave" : action, text]);
+}
 
 const BUTTONS = [["search", "Search"], ["groups", "Groups"], ["all", "All games"],
   ["pick", "Pick for me"], ["settings", "Settings"]]
@@ -55,8 +78,7 @@ let shownHints = "";
 export function drawBar() {
   const view = topView();
   const kind = input.kind !== "pad" ? "key" : choices.hints === "auto" ? input.pad : choices.hints;
-  const html = HINTS[view.name]
-    .filter(([action]) => action !== "jump" || !view.recentFirst)
+  const html = hintsFor(view, kind)
     .map(([action, text]) => `<span>${KEYS[kind][action]}${text}</span>`).join("");
   stage.dataset.input = input.kind;
   if (html !== shownHints) {

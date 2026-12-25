@@ -34,7 +34,7 @@ OWNED_SCANNERS = [
 
 # Raised when records gain fields the UI needs, so a library saved by an older version is
 # scanned again instead of being shown half empty.
-SCHEMA = 3
+SCHEMA = 4
 
 
 def collect(cfg, verbose=False):
@@ -321,7 +321,8 @@ def carry_moved(games, overrides, played_ids):
         before = before if isinstance(before, dict) else {}
         rule = overrides.get(new["id"])
         rule = dict(rule) if isinstance(rule, dict) else {}
-        for field in ("name", "steam_appid", "art", "logo", "hidden", "companions"):
+        for field in ("name", "steam_appid", "art", "logo", "hidden", "companions", "type",
+                      "groups", "own_groups", "favourite"):
             if field in before:
                 rule.setdefault(field, before[field])
         if before.get("exe") and "exe" not in rule:
@@ -370,7 +371,7 @@ def restore(game):
         game["name"] = game["found_name"]
         game["steam_appid"] = game["found_appid"]
     for derived in ("hidden", "art_override", "no_logo", "companions", "type", "groups",
-                    "match", "store_title", "covers", "heroes"):
+                    "moods", "favourite", "match", "store_title", "covers", "heroes"):
         game.pop(derived, None)
 
 
@@ -427,14 +428,21 @@ def enrich(games, overrides):
                 taken.add(titles.key(name))
             game["name"] = name
 
-        picked = rule(game).get("groups")
-        if game["type"] != "game":
-            game["groups"] = []
-        elif isinstance(picked, list):
-            game["groups"] = [g for g in picked if isinstance(g, str)]
-        else:
-            game["groups"] = groups.for_tags(known.get("tags") or [])
+        game["moods"] = groups.for_tags(known.get("tags") or []) if game["type"] == "game" else []
+    place_in_groups(games, rules)
     return games
+
+
+def place_in_groups(games, overrides):
+    """Work out `groups` and `favourite` from the rules. Needs only what the games carry already,
+    so it can run again at any moment, for any number of games."""
+    listed = groups.settle(overrides.get("groups"))
+    for game in games:
+        rule = overrides.get(game["id"])
+        rule = rule if isinstance(rule, dict) else {}
+        game["groups"] = (groups.resolve(rule, game.get("moods") or [], listed)
+                          if game.get("type") == "game" else [])
+        game["favourite"] = rule.get("favourite") is True
 
 
 def _names_exactly(game, official):
@@ -542,18 +550,19 @@ def run(verbose=False, write=True):
     # Read again, not reused from above: the scan takes long enough for the UI to have
     # saved something in the meantime, and this writes the file back.
     # A file that exists but does not parse is a typo in a hand edit; leave it be.
-    overrides = config.read_json(config.OVERRIDES_JSON, None)
-    readable = overrides is not None or not os.path.exists(config.OVERRIDES_JSON)
-    overrides = {} if overrides is None else overrides
-    moved = {}
-    if readable:
-        moved = carry_moved(games, overrides, config.read_json(config.PLAYTIME_JSON, {}))
-    else:
-        print("[overrides] data/overrides.json is not valid JSON — ignoring it")
-    for old, new in moved.items():
-        print(f"[scan] moved: {old} -> {new}")
-    if moved and write:
-        config.write_json(config.OVERRIDES_JSON, overrides)
+    with config.OVERRIDES_LOCK:
+        overrides = config.read_json(config.OVERRIDES_JSON, None)
+        readable = overrides is not None or not os.path.exists(config.OVERRIDES_JSON)
+        overrides = {} if overrides is None else overrides
+        moved = {}
+        if readable:
+            moved = carry_moved(games, overrides, config.read_json(config.PLAYTIME_JSON, {}))
+        else:
+            print("[overrides] data/overrides.json is not valid JSON — ignoring it")
+        for old, new in moved.items():
+            print(f"[scan] moved: {old} -> {new}")
+        if moved and write:
+            config.write_json(config.OVERRIDES_JSON, overrides)
 
     games = drop_owned_copies(enrich(apply_overrides(games, overrides), overrides))
     hide_replaced(games)
