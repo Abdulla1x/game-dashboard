@@ -6,6 +6,7 @@ import re
 import sys
 import time
 
+import art
 import config
 import exefind
 import groups
@@ -256,6 +257,9 @@ def apply_overrides(games, overrides):
                       f"{rule['steam_appid']!r} is not a number — ignoring")
         if rule.get("art"):
             game["art_override"] = rule["art"]
+        cover = rule.get("cover")
+        if isinstance(cover, dict) and art.trusted(cover.get("url")):
+            game["cover_chosen"] = {"url": cover["url"], "key": art.cover_key(cover["url"])}
         if rule.get("logo") is False:
             game["no_logo"] = True   # Steam's logo is wrong; write the name instead
         if rule.get("companions"):
@@ -380,7 +384,7 @@ def restore(game):
         game["name"] = game["found_name"]
         game["steam_appid"] = game["found_appid"]
     game.update(game.pop("found_program", {}))
-    for derived in ("hidden", "art_override", "no_logo", "companions", "checked", "type",
+    for derived in ("hidden", "art_override", "cover_chosen", "no_logo", "companions", "checked", "type",
                     "groups", "moods", "favourite", "status", "match", "store_title", "covers", "heroes"):
         game.pop(derived, None)
 

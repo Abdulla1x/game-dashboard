@@ -91,6 +91,7 @@ function visibleParts(game) {
     program: (game.launch?.kind?.startsWith("exe") && game.launch.value) || game.exe_path || "",
     programChosen: Boolean(game.found_program),
     ownCover: game.art_override || "",
+    coverChosen: game.cover_chosen?.key || "",   // one from the cover picker
     appid: game.steam_appid || 0,
     storeTitle: game.store_title || "",
     userAdded: Boolean(game.user_added),

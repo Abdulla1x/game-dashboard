@@ -48,8 +48,9 @@ class Unreachable(OSError):
     """No answer, which says nothing about whether the thing exists."""
 
 
-def download(url, timeout=25):
-    """The bytes at `url`, or None when the server says there is nothing there."""
+def download(url, timeout=25, least=1024):
+    """The bytes at `url`, or None when the server says there is nothing there. Fewer than
+    `least` are nothing either: that is an error page or a blank picture."""
     try:
         req = urllib.request.Request(url, headers=_UA)
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -60,7 +61,7 @@ def download(url, timeout=25):
         raise Unreachable(f"{exc.code} for {url[:70]}")
     except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
         raise Unreachable(f"{exc} for {url[:70]}")
-    return payload if 1024 <= len(payload) <= _MAX_PICTURE else None
+    return payload if least <= len(payload) <= _MAX_PICTURE else None
 
 
 def fetch_json(url, timeout=15):
@@ -164,6 +165,22 @@ def _results(term):
         return None
     return out + [(i.get("name"), i.get("id")) for i in (second or {}).get("items") or []
                   if isinstance(i, dict)]
+
+
+def games_named(name, most=8):
+    """[(appid, details)] of games Steam finds for a name, the closest first, for somebody to
+    choose from. Unlike `match` it does not judge whether they are the right game."""
+    found = {}
+    for term in dict.fromkeys([name] + titles.search_terms(name)):
+        results = _results(term)
+        if results is None:
+            raise Unreachable("Steam's search")
+        for title, appid in results:
+            if title and appid:
+                found.setdefault(int(appid), titles.closeness(name, title))
+    best = sorted(found, key=found.get, reverse=True)[:4 * most]
+    details = items(best)
+    return [(a, details[a]) for a in best if (details.get(a) or {}).get("game")][:most]
 
 
 def _search(name):

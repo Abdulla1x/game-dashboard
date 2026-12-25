@@ -1,7 +1,8 @@
 """Art from the Microsoft Store, for games Steam does not have.
 
 Only exact answers: an Xbox game is asked for by its package name, and a few others by their
-product id below. There is no search by name, because a wrong picture is worse than none.
+product id below. Nothing automatic searches by name, because a wrong picture is worse than none.
+`covers_named` does, for the cover picker, where somebody looks at the pictures first.
 No key is needed, and answers are cached.
 """
 
@@ -33,6 +34,9 @@ _PRODUCTS = {titles.key(name): product for name, product in (
     ("Grand Theft Auto: The Trilogy - The Definitive Edition", "9MXMJFNZMVWD"),
 )}
 _PACKAGE = re.compile(r"^xbox:([A-Za-z0-9.\-]+_[a-z0-9]{13})(?:!|$)")
+
+_SUGGEST = "https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest"
+_SMALL = (300, 450)
 
 _lock = threading.Lock()
 
@@ -87,3 +91,33 @@ def art(ref):
         cache = config.read_json(STORE_JSON, {})
         config.write_json(STORE_JSON, {**(cache if isinstance(cache, dict) else {}), ref: found})
     return found
+
+
+def _parsed(raw, field):
+    try:
+        found = json.loads(raw or b"{}").get(field) or []
+    except (ValueError, AttributeError):
+        raise storeinfo.Unreachable("the Microsoft Store sent something unreadable")
+    return [f for f in found if isinstance(f, dict)]
+
+
+def covers_named(name, most=8):
+    """[(title, address, small address)] of games the store finds for a name."""
+    asked = urllib.parse.quote(name, safe="")
+    raw = storeinfo.download(f"{_SUGGEST}?{_WHERE}&productFamilyNames=Games&query={asked}", least=1)
+    ids = [p["ProductId"] for family in _parsed(raw, "Results")
+           for p in family.get("Products") or []
+           if isinstance(p, dict) and re.fullmatch(r"[A-Za-z0-9]{12}", str(p.get("ProductId")))]
+    if not ids:
+        return []
+    raw = storeinfo.download(f"{_CATALOG}?bigIds={','.join(ids[:most])}&{_WHERE}", least=1)
+    out = []
+    for product in _parsed(raw, "Products"):
+        if product.get("ProductKind") != "Game":   # packs of coins and the like
+            continue
+        words = (product.get("LocalizedProperties") or [{}])[0]
+        cover = _largest(words.get("Images") or [], "Poster")
+        if cover:
+            small = cover.split("?")[0] + _AS_JPEG.format(w=_SMALL[0], h=_SMALL[1])
+            out.append((titles.clean(words.get("ProductTitle") or name), cover, small))
+    return sorted(out, key=lambda hit: -titles.closeness(name, hit[0]))

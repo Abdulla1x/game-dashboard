@@ -248,6 +248,9 @@ def _cover(game, cfg):
     own = _read(winpath.native(game.get("art_override")))
     if own:
         return own, "own"
+    chosen = _download((game.get("cover_chosen") or {}).get("url"))
+    if chosen:
+        return chosen, "own"
     for url in game.get("covers") or []:
         payload = _download(url)
         if payload:

@@ -165,6 +165,7 @@ img { display: block; }
 [data-view="couch"] .heading.large .group-icon { font-size: 60px; }
 
 .words { position: absolute; left: var(--margin); width: 1300px; color: var(--quiet); font-size: calc(30px * var(--read)); }
+.words.line { width: calc(100% - 2 * var(--margin)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .arrows {
   position: absolute;
@@ -289,6 +290,8 @@ img { display: block; }
   font-size: 34px;
 }
 .ticked .chosen { border-color: var(--action); background: var(--action); }
+/* Only one cover can be chosen, so the others need no empty box over their art. */
+.view-covers .cover:not(.ticked) .chosen { display: none; }
 
 /* The game to continue. The shade is as tall as the logo and the line together, so both
    can be read over any art. */

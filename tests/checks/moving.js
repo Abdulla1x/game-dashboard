@@ -14,7 +14,7 @@ import {
 const DIRECTIONS = ["left", "right", "up", "down"];
 
 /** Tiles that no series of moves leads to. */
-function unreachable() {
+export function unreachable() {
   const view = topView();
   if (!view.selected) return [...view.tiles.keys()];
   const seen = new Set([view.selected.key]);

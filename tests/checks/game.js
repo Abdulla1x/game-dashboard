@@ -319,6 +319,8 @@ export async function actions() {
   out.steam = gameOf(id(20)).appid;
 
   more("cover");
+  await until(() => !topView().looking);
+  choose("way:own");
   paste('"T:\\Pictures\\no such.png"\r\n');
   out.pasted = topView().typing.text;
   press("Enter");

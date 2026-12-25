@@ -122,6 +122,32 @@ PROGRAMS = [{"path": f"T:\\{folder}{name}", "name": name, "depth": 0, "size": 90
             for folder, name in (("8\\", "Game.exe"), ("8\\bin\\x64\\", "Other.exe"))]
 
 
+def covers_for(name):
+    """Forty covers on Steam, enough to need scrolling. A name with "none" in it has nothing."""
+    if "none" in name.lower():
+        return []
+    return [(n, {"title": f"{name} {n}", "game": True,
+                 "covers": [f"{server.storeinfo.ASSETS}{name}-{n}.jpg"]}) for n in range(1, 41)]
+
+
+def grid_offers(name, appid, cfg):
+    if not server.art._sgdb_key(cfg):
+        raise server.art.KeyRefused("no key")
+    return [(name, "Ann", f"https://cdn2.steamgriddb.com/{name}.png", "https://cdn2.steamgriddb.com/s.png")]
+
+
+def shop_offers(name):
+    raise server.storeinfo.Unreachable("the made-up Microsoft Store never answers")
+
+
+def fetched(url, timeout=25, least=0):
+    small_covers.append(url)
+    return made_up_picture("cover", len(small_covers))
+
+
+small_covers = []   # the small pictures the cover picker asked for
+
+
 def picture_state(game, cfg):
     i = number(game["id"])
     state = {
@@ -250,6 +276,10 @@ def serve(count, port=0, view=None, others=False):
         mock.patch.object(server.exefind, "candidates", lambda *args, **more: PROGRAMS),
         mock.patch.object(server, "_validate_exe", lambda game, path: (True, path)),
         mock.patch.object(server.storeinfo, "match", lambda asked: {}),
+        mock.patch.object(server.storeinfo, "games_named", covers_for),
+        mock.patch.object(server.storeinfo, "download", fetched),
+        mock.patch.object(server.covers.msstore, "covers_named", shop_offers),
+        mock.patch.object(server.art, "steamgriddb_offers", grid_offers),
         mock.patch.object(server.storeinfo, "items", lambda appids: {}),
         mock.patch.object(groups, "for_tags", lambda tags: ["Story"]),
         mock.patch.object(server.pictures, "state", picture_state),
@@ -260,6 +290,7 @@ def serve(count, port=0, view=None, others=False):
     started.clear()
     visited.clear()
     scans.clear()
+    small_covers.clear()
 
     def undo():
         httpd.shutdown()

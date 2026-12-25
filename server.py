@@ -27,6 +27,7 @@ from urllib.parse import parse_qs, urlparse
 import alone
 import art
 import config
+import covers
 import detect
 import exefind
 import groups
@@ -990,6 +991,12 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/picture/source":
             return self._picture_source(query.get("id", [""])[0], query.get("kind", [""])[0])
 
+        if route == "/api/covers":
+            return self._covers(query.get("id", [""])[0], query.get("name", [""])[0])
+
+        if route == "/api/covers/small":
+            return self._small_cover(query.get("key", [""])[0])
+
         if route == "/api/candidates":
             return self._candidates(query.get("id", [""])[0])
 
@@ -1153,6 +1160,28 @@ class Handler(BaseHTTPRequestHandler):
         except pictures.Refused as exc:
             return self._send(exc.status, {"error": str(exc)})
         return self._send(200, {"ok": True, "pictures": pictures.state(game, STATE["cfg"])})
+
+    def _covers(self, game_id, name):
+        """What the cover picker shows. Only a name goes in, and only keys come out."""
+        game = find_game(game_id)
+        if not game:
+            return self._send(404, {"error": "no such game"})
+        try:
+            name = _v_app_name(name) if name.strip() else game["name"]
+        except Invalid as exc:
+            return self._send(400, {"error": str(exc)})
+        return self._send(200, dict(covers.look(game, STATE["cfg"], name), name=name))
+
+    def _small_cover(self, key):
+        try:
+            payload = covers.small(key)
+        except storeinfo.Unreachable as exc:
+            print(f"[covers] {exc}")
+            return self._send(503, {"error": "could not reach the store"})
+        if not payload:
+            return self._send(404, {"error": "no such picture"})
+        return self._send(200, payload, pictures.sniff(payload)[1], {
+            "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
 
     def _candidates(self, game_id):
         game = find_game(game_id)
@@ -1375,10 +1404,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "cover art must be an image file"})
             if not _is_image_file(winpath.native(art_path)):
                 return self._send(400, {"error": "that file is not a readable image"})
+        if payload.get("cover"):
+            cover = covers.chosen(payload["cover"])
+            if not cover:
+                return self._send(400, {"error": "that cover is not on offer any more. Look again"})
+            payload = dict(payload, cover=cover)
 
         with editing_overrides() as overrides:
             rule = _rule(overrides, game_id)
-            for field in ("name", "exe", "steam_appid", "art", "hidden", "companions", "type",
+            # There is one cover, so choosing one kind takes the other back.
+            for one, other in (("cover", "art"), ("art", "cover")):
+                if payload.get(one):
+                    rule.pop(other, None)
+            for field in ("name", "exe", "steam_appid", "art", "cover", "hidden", "companions", "type",
                           "checked"):
                 if field in payload:
                     value = payload[field]
@@ -1392,7 +1430,7 @@ class Handler(BaseHTTPRequestHandler):
             config.write_json(config.OVERRIDES_JSON, overrides)
 
             # Re-apply in place so the UI updates without a full rescan.
-            if "steam_appid" in payload or "art" in payload:
+            if {"steam_appid", "art", "cover"} & set(payload):
                 art.forget(game_id)
             scan.restore(game)
             scan.enrich(scan.apply_overrides([game], overrides), overrides)

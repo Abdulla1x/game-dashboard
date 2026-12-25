@@ -2,6 +2,7 @@
 
 import { setStatus, watchChanges } from "/changes.js";
 import { choices } from "/choices.js";
+import { openCovers } from "/covers.js";
 import { openActions } from "/game-actions.js";
 import { openGroupsOf, openStatus } from "/game-page.js";
 import { openAddGames, openEditGroups } from "/group-screens.js";
@@ -129,7 +130,11 @@ export const SCREENS = {
   more: () => under(5, openActions),
   "launch with": () => more("with"),
   "choose the program": () => more("program"),
-  "own cover": () => more("cover"),
+  "choose a cover": async () => {
+    under(5, openCovers);
+    await until(() => !topView().looking);
+  },
+  "an own cover": () => { topView().goTo("way:own"); press("Enter"); },
   "did not start": async () => {
     under(8, (id) => startGame(gameOf(id)));
     await until(() => topView().state !== "asking");

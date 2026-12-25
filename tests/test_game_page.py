@@ -72,7 +72,7 @@ class GamePageTest(PageCase):
     def test_everything_under_more(self):
         got = self.check("actions")
         self.assertEqual(got, {
-            "menu": ["Launch with", "Choose the program", "Rename", "Own cover", "Steam match",
+            "menu": ["Launch with", "Choose the program", "Rename", "Cover", "Steam match",
                      "Open folder", "Kind", "Hide from the library"],
             "notItself": True, "narrower": True, "ticked": [True, 6], "with": "1 app",
             "tickedFirst": True, "most": [8, "At most 8 apps can start with a game."],

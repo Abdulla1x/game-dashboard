@@ -1,6 +1,6 @@
 // Runs the check named in the address and sends back what it found.
 
-const FILES = ["game", "groups", "library", "moving", "pick", "settings", "sound", "speed", "typing"];
+const FILES = ["covers", "game", "groups", "library", "moving", "pick", "settings", "sound", "speed", "typing"];
 
 const send = (result) => fetch("/result", {
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(result),
